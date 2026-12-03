@@ -53,22 +53,23 @@ func _ready() -> void:
 
 func _apply_visual_refresh() -> void:
 	# Aplica a mesma tipografia a cada nome de personagem.
+	var web := OS.has_feature("web")
 	UITheme.apply_surface_panel(painel_central)
 	UITheme.apply_font_tree(painel_central)
 	UITheme.apply_title(titulo, 38)
-	UITheme.apply_subtitle(subtitulo, 16)
-	UITheme.apply_font_only(label_personagem, 18)
-	UITheme.apply_field_label(label_nome)
-	UITheme.apply_field_label(label_codigo)
-	UITheme.apply_line_edit(input_nome, 18)
-	UITheme.apply_line_edit(input_codigo, 18)
-	UITheme.apply_button(botao_jogar, UITheme.BUTTON_PRIMARY, 20)
-	UITheme.apply_button(botao_voltar, UITheme.BUTTON_SECONDARY, 19)
+	UITheme.apply_subtitle(subtitulo, 22 if web else 16)
+	UITheme.apply_font_only(label_personagem, 23 if web else 18)
+	UITheme.apply_field_label(label_nome, 23 if web else 17)
+	UITheme.apply_field_label(label_codigo, 23 if web else 17)
+	UITheme.apply_line_edit(input_nome, 25 if web else 18)
+	UITheme.apply_line_edit(input_codigo, 25 if web else 18)
+	UITheme.apply_button(botao_jogar, UITheme.BUTTON_PRIMARY, 26 if web else 20)
+	UITheme.apply_button(botao_voltar, UITheme.BUTTON_SECONDARY, 24 if web else 19)
 	subtitulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Uniformiza fonte e cor dos nomes exibidos nos cards de personagem.
 	for botao in botoes_personagem:
 		var nome_personagem := botao.get_node("Content/Nome") as Label
-		UITheme.apply_font_only(nome_personagem, 15)
+		UITheme.apply_font_only(nome_personagem, 20 if web else 15)
 		nome_personagem.add_theme_color_override("font_color", UITheme.TEXT_PRIMARY)
 
 func _update_responsive_layout() -> void:
@@ -78,7 +79,8 @@ func _update_responsive_layout() -> void:
 	# Reserva a faixa da engrenagem e uma margem visual sem duplicar suas medidas.
 	var desired_width := 1120.0 + 100.0 * (font_scale - 1.0)
 	var panel_width := SettingsButtonLayout.fit_centered_content_width(viewport_size.x, desired_width)
-	var panel_height := minf(viewport_size.y - 24.0, 540.0 + 100.0 * (font_scale - 1.0))
+	var base_height := 600.0 if OS.has_feature("web") else 540.0
+	var panel_height := minf(viewport_size.y - 24.0, base_height + 100.0 * (font_scale - 1.0))
 	painel_central.offset_left = -panel_width * 0.5
 	painel_central.offset_right = panel_width * 0.5
 	painel_central.offset_top = -panel_height * 0.5
@@ -132,7 +134,7 @@ func _on_input_codigo_submitted(_texto: String) -> void:
 	_on_botao_jogar_pressed()
 
 func _on_botao_voltar_pressed() -> void:
-	get_tree().change_scene_to_file("res://scene/selecao_perfil.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scene/selecao_perfil.tscn")
 
 func _on_botao_jogar_pressed() -> void:
 	# Nao inicia loading enquanto nome ou codigo estiverem ausentes.
@@ -141,7 +143,7 @@ func _on_botao_jogar_pressed() -> void:
 
 	SettingsManager.close_menu()
 	GameState.start_session(nome_aluno, codigo_sala, personagem_selecionado)
-	get_tree().change_scene_to_file("res://scene/loading_screen.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scene/loading_screen.tscn")
 
 func validar_campos() -> bool:
 	# Remove espacos acidentais antes de aplicar as regras obrigatorias.

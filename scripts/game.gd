@@ -166,6 +166,7 @@ var remote_players_snapshot: Array[Dictionary] = []
 var room_players_refreshing := false
 var room_players_timer: Timer
 var question_timer: Timer
+var web_question_scroll: ScrollContainer
 var question_time_limit := DEFAULT_QUESTION_TIME_LIMIT
 var question_deadline_ms := 0
 var question_timer_color_state := -1
@@ -182,6 +183,8 @@ func _ready() -> void:
 	# HUD usa uma camada inferior para permanecer visivel sem cobrir dialogos.
 	if hud_canvas != null:
 		hud_canvas.layer = HUD_LAYER
+	if OS.has_feature("web") and question_label != null and question_hint_label != null and answers_container != null:
+		_enable_web_question_scroll()
 	_bind_scene_ui()
 	_setup_question_timer()
 	_layout_board_path()
@@ -920,6 +923,23 @@ func _layout_dialog() -> void:
 	dialog_panel.offset_right = dialog_width * 0.5
 	dialog_panel.offset_bottom = dialog_height * 0.5
 
+func _enable_web_question_scroll() -> void:
+	var layout := question_label.get_parent()
+	web_question_scroll = ScrollContainer.new()
+	web_question_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	web_question_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	web_question_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	web_question_scroll.follow_focus = true
+	layout.add_child(web_question_scroll)
+
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	web_question_scroll.add_child(content)
+	question_label.reparent(content, false)
+	question_hint_label.reparent(content, false)
+	answers_container.reparent(content, false)
+
 func _fit_board_to_view() -> void:
 	# Sem camera dedicada nao ha zoom/centro a atualizar.
 	if board_camera == null:
@@ -1308,6 +1328,10 @@ func _fit_question_content(question_text: String, buttons: Array[Button]) -> voi
 		question_font_size = 21
 		question_height = QUESTION_TALL_HEIGHT
 
+	if web_question_scroll != null:
+		question_font_size += 7
+		web_question_scroll.set_deferred("scroll_vertical", 0)
+
 	# Aplica os valores calculados somente quando o label existe.
 	if question_label != null:
 		UITheme.apply_font_only(question_label, question_font_size)
@@ -1327,6 +1351,10 @@ func _fit_question_content(question_text: String, buttons: Array[Button]) -> voi
 	elif longest_answer_length > 70:
 		answer_font_size = 16
 		answer_height = ANSWER_TALL_HEIGHT
+
+	if web_question_scroll != null:
+		answer_font_size += 8
+		answer_height = maxf(answer_height, 72.0)
 
 	# Aplica dimensoes coerentes a todos os slots de resposta existentes.
 	for button in buttons:

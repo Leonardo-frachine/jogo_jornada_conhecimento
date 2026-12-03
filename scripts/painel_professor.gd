@@ -35,6 +35,7 @@ const COLOR_GLOW_SECONDARY := UITheme.APP_GLOW_SECONDARY
 const TEMPLATE_SPREADSHEET_FILENAME := "modelo_perguntas.csv"
 const TEMPLATE_SPREADSHEET_HEADER := "enunciado,alternativaA,alternativaB,alternativaC,alternativaD,respostaCorreta,materia,dificuldade,titulo,pontuacao,tempoLimite"
 const TEMPLATE_SPREADSHEET_EXAMPLE := "Quanto e 2 + 2?,3,4,5,6,B,Matematica,Facil,Exemplo de pergunta,100,30"
+const TEMPLATE_SPREADSHEET_CONTENT := TEMPLATE_SPREADSHEET_HEADER + "\r\n" + TEMPLATE_SPREADSHEET_EXAMPLE + "\r\n"
 
 const IA_STATUS_PENDING := "pendente"
 const IA_STATUS_APPROVED := "aprovada"
@@ -95,6 +96,7 @@ const PAGE_META := {
 @onready var botao_gerar_ia_pagina: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoGerarIa
 
 @onready var header: PanelContainer = $SafeArea/Shell/MainColumn/Header
+@onready var header_layout: BoxContainer = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout
 @onready var page_title: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/TitleColumn/PageTitle
 @onready var page_subtitle: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/TitleColumn/PageSubtitle
 @onready var status_label: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/TitleColumn/StatusLabel
@@ -189,6 +191,8 @@ var sidebar_expanded := true
 var import_dialog: FileDialog
 var template_download_dialog: FileDialog
 var report_download_dialog: FileDialog
+var web_report_dialog: AcceptDialog
+var web_import_callback: JavaScriptObject
 var relatorio_exportando := false
 var pending_report_data := PackedByteArray()
 var pending_report_extension := ""
@@ -222,6 +226,9 @@ func _ready() -> void:
 
 	_ensure_import_dialog()
 	_connect_signals()
+	if OS.has_feature("web"):
+		sidebar_expanded = get_viewport_rect().size.x >= 1440.0
+		seletor_salas.fit_to_longest_item = false
 	_apply_theme()
 	_configure_action_groups()
 	_prepare_dashboard_layout()
@@ -485,6 +492,13 @@ func _update_responsive_layout() -> void:
 		content_width = viewport_size.x - (sidebar.custom_minimum_size.x + (32.0 if compact else 48.0))
 	var effective_content_width := content_width / font_scale
 	var compact_content: bool = effective_content_width < 980.0
+	var web := OS.has_feature("web")
+	if web:
+		# A largura disponível não pode depender da largura mínima do próprio cabeçalho.
+		content_width = viewport_size.x - sidebar.custom_minimum_size.x - SettingsButtonLayout.CONTENT_SAFE_MARGIN - 48.0
+		effective_content_width = content_width / font_scale
+		compact_content = effective_content_width < 980.0
+		header_layout.vertical = effective_content_width < 1150.0
 
 	safe_area.add_theme_constant_override("margin_left", 16 if compact else 24)
 	safe_area.add_theme_constant_override("margin_top", 16 if viewport_size.y < 760.0 else 24)
@@ -492,7 +506,7 @@ func _update_responsive_layout() -> void:
 	safe_area.add_theme_constant_override("margin_right", roundi(SettingsButtonLayout.CONTENT_SAFE_MARGIN))
 	safe_area.add_theme_constant_override("margin_bottom", 16 if viewport_size.y < 760.0 else 24)
 	shell.add_theme_constant_override("separation", 16 if compact else 22)
-	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if web else ScrollContainer.SCROLL_MODE_DISABLED
 	content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	metrics_grid.columns = 1 if effective_content_width < 700.0 else (2 if effective_content_width < 1080.0 else (3 if effective_content_width < 1420.0 else 4))
 	dashboard_body_grid.columns = 1 if effective_content_width < 900.0 else (2 if effective_content_width < 1320.0 else 3)
@@ -510,7 +524,7 @@ func _update_responsive_layout() -> void:
 	botao_atualizar_salas_header.custom_minimum_size = Vector2(140.0 if compact_content else 150.0, 44.0)
 	botao_sair.custom_minimum_size = Vector2(140.0 if compact_content else 160.0, 44.0)
 	header.custom_minimum_size.y = 116.0 + roundf(36.0 * (font_scale - 1.0))
-	current_room_badge.visible = effective_content_width >= 760.0
+	current_room_badge.visible = not web and effective_content_width >= 760.0
 	sidebar.size.x = 278.0 if sidebar_expanded else 94.0
 	_configure_action_groups()
 
@@ -561,6 +575,7 @@ func _on_font_scale_changed(_value: float) -> void:
 func _on_sidebar_toggle_pressed() -> void:
 	sidebar_expanded = not sidebar_expanded
 	_apply_sidebar_styles()
+	call_deferred("_update_responsive_layout")
 
 func _apply_sidebar_styles() -> void:
 	# Expansao controla largura, textos e estado ativo de toda a navegacao.
@@ -677,6 +692,16 @@ func _set_loading_state(enabled: bool) -> void:
 	_update_ia_controls_state()
 
 func _ensure_import_dialog() -> void:
+	if OS.has_feature("web"):
+		web_report_dialog = AcceptDialog.new()
+		web_report_dialog.title = "Relatório pronto"
+		web_report_dialog.ok_button_text = "Baixar"
+		web_report_dialog.add_cancel_button("Cancelar")
+		web_report_dialog.confirmed.connect(_download_report_in_browser)
+		web_report_dialog.canceled.connect(_clear_pending_report)
+		add_child(web_report_dialog)
+		return
+
 	# Cria dialogos em runtime para aceitar cenas antigas que ainda nao os possuem.
 	import_dialog = get_node_or_null("ImportDialog")
 	# Dialogo de abertura permite escolher CSV ou XLSX no desktop.
@@ -1343,8 +1368,8 @@ func _on_exportar_csv_pressed() -> void:
 		return
 	_open_report_save_dialog(
 		response.get("data", PackedByteArray()),
-		str(response.get("file_name", "desempenho_sala.csv")),
-		"csv"
+		str(response.get("file_name", "")),
+		"desempenho_sala.csv"
 	)
 
 func _on_exportar_pdf_turma_pressed() -> void:
@@ -1366,8 +1391,8 @@ func _on_exportar_pdf_turma_pressed() -> void:
 		return
 	_open_report_save_dialog(
 		response.get("data", PackedByteArray()),
-		str(response.get("file_name", "relatorio_turma.pdf")),
-		"pdf"
+		str(response.get("file_name", "")),
+		"relatorio_turma.pdf"
 	)
 
 func _on_exportar_pdf_aluno_pressed(item: Dictionary, button: Button) -> void:
@@ -1397,22 +1422,36 @@ func _on_exportar_pdf_aluno_pressed(item: Dictionary, button: Button) -> void:
 		return
 	_open_report_save_dialog(
 		response.get("data", PackedByteArray()),
-		str(response.get("file_name", "relatorio_aluno.pdf")),
-		"pdf"
+		str(response.get("file_name", "")),
+		"relatorio_aluno.pdf"
 	)
 
-func _open_report_save_dialog(data: PackedByteArray, suggested_name: String, extension: String) -> void:
-	if report_download_dialog == null or data.is_empty():
+func _open_report_save_dialog(data: PackedByteArray, suggested_name: String, fallback_name: String) -> void:
+	if data.is_empty():
 		_show_status("O arquivo de relatorio recebido esta vazio.", STATUS_ERROR)
 		return
 	pending_report_data = data
-	pending_report_extension = extension.to_lower()
+	pending_report_extension = fallback_name.get_extension()
+	var file_name := suggested_name.get_file()
+	if file_name.is_empty():
+		file_name = fallback_name
+	if OS.has_feature("web"):
+		# O clique de confirmação permite o download depois de concluída a requisição.
+		web_report_dialog.dialog_text = file_name
+		web_report_dialog.popup_centered()
+		return
 	report_download_dialog.clear_filters()
 	report_download_dialog.add_filter("*.%s" % pending_report_extension, "Arquivo %s" % pending_report_extension.to_upper())
-	report_download_dialog.current_file = suggested_name if not suggested_name.is_empty() else "relatorio.%s" % pending_report_extension
+	report_download_dialog.current_file = file_name
 	report_download_dialog.title = "Salvar relatorio %s" % pending_report_extension.to_upper()
 	report_download_dialog.popup_centered_ratio(0.72)
 	_show_status("Relatorio pronto. Escolha onde salvar o arquivo.", STATUS_OK)
+
+func _download_report_in_browser() -> void:
+	var mime_type := "application/pdf" if pending_report_extension == "pdf" else "text/csv;charset=utf-8"
+	JavaScriptBridge.download_buffer(pending_report_data, web_report_dialog.dialog_text, mime_type)
+	_clear_pending_report()
+	_show_status("Download do relatório solicitado ao navegador.", STATUS_OK)
 
 func _on_report_download_file_selected(path: String) -> void:
 	if pending_report_data.is_empty() or pending_report_extension.is_empty():
@@ -2081,7 +2120,7 @@ func _on_botao_atualizar_banco_perguntas_pressed() -> void:
 # Abre a escolha de planilha somente depois de fixar uma sala valida como destino da importacao.
 func _on_botao_importar_pressed() -> void:
 	# Evita abrir dialogos concorrentes ou usar um dialogo que ainda nao foi criado.
-	if carregando or importando_perguntas or import_dialog == null:
+	if carregando or importando_perguntas or web_import_callback != null:
 		return
 	importacao_sala_id = _get_question_target_room_id(import_room_selector)
 	# Exige a sala antes do arquivo para impedir a importacao em um banco indefinido.
@@ -2089,12 +2128,37 @@ func _on_botao_importar_pressed() -> void:
 		_set_import_feedback("Selecione uma sala de destino antes de importar.", STATUS_ERROR)
 		return
 	_set_import_feedback("Selecione uma planilha .csv ou .xlsx para importar perguntas.", STATUS_INFO)
+	if OS.has_feature("web"):
+		var window := JavaScriptBridge.get_interface("window")
+		if window == null or window.jornadaChooseSpreadsheet == null:
+			_set_import_feedback("O seletor de arquivos do navegador está indisponível.", STATUS_ERROR)
+			return
+		web_import_callback = JavaScriptBridge.create_callback(_on_web_import_file_selected)
+		window.jornadaChooseSpreadsheet(web_import_callback)
+		return
 	import_dialog.popup_centered_ratio(0.72)
+
+func _on_web_import_file_selected(args: Array) -> void:
+	web_import_callback = null
+	match args[0]:
+		"selected":
+			var content := JavaScriptBridge.js_buffer_to_packed_byte_array(args[2])
+			await _import_spreadsheet(str(args[1]), content)
+		"cancel":
+			_set_import_feedback("Seleção de planilha cancelada.", STATUS_INFO)
+		_:
+			_set_import_feedback("Não foi possível ler a planilha selecionada.", STATUS_ERROR)
 
 # Abre o seletor de destino para salvar uma copia do modelo CSV compativel com a importacao.
 func _on_botao_baixar_modelo_pressed() -> void:
 	# Evita abrir o dialogo enquanto outra operacao utiliza os controles de importacao.
-	if carregando or importando_perguntas or template_download_dialog == null:
+	if carregando or importando_perguntas:
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(
+			TEMPLATE_SPREADSHEET_CONTENT.to_utf8_buffer(), TEMPLATE_SPREADSHEET_FILENAME, "text/csv;charset=utf-8"
+		)
+		_set_import_feedback("Download do modelo solicitado ao navegador.", STATUS_OK)
 		return
 	_set_import_feedback("Escolha onde salvar o modelo de planilha.", STATUS_INFO)
 	template_download_dialog.current_file = TEMPLATE_SPREADSHEET_FILENAME
@@ -2110,7 +2174,7 @@ func _on_template_download_file_selected(path: String) -> void:
 		_show_status("Nao foi possivel salvar o modelo no local escolhido.", STATUS_ERROR)
 		return
 
-	target_file.store_string("%s\r\n%s\r\n" % [TEMPLATE_SPREADSHEET_HEADER, TEMPLATE_SPREADSHEET_EXAMPLE])
+	target_file.store_string(TEMPLATE_SPREADSHEET_CONTENT)
 	var write_error := target_file.get_error()
 	target_file.close()
 	# Trata erros ocorridos durante a gravacao mesmo quando o arquivo foi aberto corretamente.
@@ -2124,6 +2188,9 @@ func _on_template_download_file_selected(path: String) -> void:
 
 # Envia a planilha selecionada para a API e atualiza o banco quando a importacao pertence a sala visivel.
 func _on_import_file_selected(path: String) -> void:
+	await _import_spreadsheet(path)
+
+func _import_spreadsheet(path: String, browser_content := PackedByteArray()) -> void:
 	# Impede que dois arquivos sejam enviados ao mesmo tempo.
 	if importando_perguntas:
 		return
@@ -2137,7 +2204,11 @@ func _on_import_file_selected(path: String) -> void:
 	_update_ia_controls_state()
 	_set_import_feedback("Importando perguntas para o banco de dados...", STATUS_INFO)
 	_show_status("Importando perguntas para o banco de dados...", STATUS_INFO)
-	var response: Dictionary = await ApiClient.import_questions_spreadsheet(path, importacao_sala_id)
+	var response: Dictionary
+	if OS.has_feature("web"):
+		response = await ApiClient.import_questions_spreadsheet_bytes(path, browser_content, importacao_sala_id)
+	else:
+		response = await ApiClient.import_questions_spreadsheet(path, importacao_sala_id)
 	importando_perguntas = false
 	_update_question_bank_controls_state()
 	_update_ia_controls_state()
