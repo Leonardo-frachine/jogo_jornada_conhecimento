@@ -58,7 +58,7 @@ func _on_font_scale_changed(_value: float) -> void:
 	call_deferred("_update_responsive_layout")
 
 func _on_botao_aluno_pressed() -> void:
-	get_tree().change_scene_to_file("res://scene/tela_inicial.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scene/tela_inicial.tscn")
 
 func _on_botao_professor_pressed() -> void:
-	get_tree().change_scene_to_file("res://scene/acesso_professor.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scene/acesso_professor.tscn")

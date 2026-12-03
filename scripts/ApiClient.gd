@@ -142,14 +142,18 @@ func import_questions_spreadsheet(file_path: String, sala_id: int) -> Dictionary
 
 	var content: PackedByteArray = file.get_buffer(file.get_length())
 	file.close()
+	return await import_questions_spreadsheet_bytes(file_path.get_file(), content, sala_id)
 
+func import_questions_spreadsheet_bytes(file_name: String, content: PackedByteArray, sala_id: int) -> Dictionary:
+	if file_name.get_extension().to_lower() not in ["csv", "xlsx"]:
+		return _error_response(0, "Selecione um arquivo .csv ou .xlsx.")
 	# Upload vazio nao e uma planilha valida e economiza uma requisicao ao backend.
 	if content.is_empty():
 		return _error_response(0, "O arquivo selecionado esta vazio.")
 
 	return await _request_json(HTTPClient.METHOD_POST, "/perguntas/importar-planilha", {
 		"salaId": sala_id,
-		"fileName": file_path.get_file(),
+		"fileName": file_name,
 		"contentBase64": Marshalls.raw_to_base64(content),
 	}, IMPORT_REQUEST_TIMEOUT_SECONDS)
 
@@ -193,11 +197,11 @@ func _request_json(method: HTTPClient.Method, path: String, payload: Variant = n
 
 	var headers: PackedStringArray = PackedStringArray([
 		"Accept: application/json",
-		"Content-Type: application/json",
 	])
 	var body: String = ""
 	# GETs sem payload mantem corpo vazio; demais chamadas serializam JSON.
 	if payload != null:
+		headers.append("Content-Type: application/json")
 		body = JSON.stringify(payload)
 
 	var error: int = request.request(_build_url(path), headers, method, body)
