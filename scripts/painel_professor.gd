@@ -51,30 +51,42 @@ const DASHBOARD_AUTO_REFRESH_SECONDS := 5.0
 
 const PAGE_META := {
 	VIEW_DASHBOARD: {
-		"title": "Dashboard",
-		"subtitle": "Indicadores visuais e resumo da sala selecionada.",
+		"title": "Visão geral",
+		"subtitle": "Resumo da sala escolhida. Atualiza sozinho a cada 5 segundos.",
 	},
 	VIEW_ROOM: {
-		"title": "Gerenciar Sala",
-		"subtitle": "Crie, atualize e remova salas mantendo o mesmo contexto do painel.",
+		"title": "Sala e código",
+		"subtitle": "Mostre o código para a turma, crie ou apague salas.",
 	},
 	VIEW_STUDENTS: {
-		"title": "Acompanhamento",
-		"subtitle": "Progresso individual dos alunos e estado atual da turma.",
+		"title": "Respostas ao vivo",
+		"subtitle": "Casa, pontos, acertos e erros de cada aluno.",
 	},
 	VIEW_BANK: {
-		"title": "Banco de Perguntas",
-		"subtitle": "Cards mais leves para revisar, editar e organizar o banco oficial.",
+		"title": "Banco de perguntas",
+		"subtitle": "Filtre, revise e edite as perguntas da sala.",
 	},
 	VIEW_IMPORT: {
-		"title": "Importar Perguntas",
-		"subtitle": "Envie planilhas e acompanhe o status da importacao em um fluxo mais claro.",
+		"title": "Importar planilha",
+		"subtitle": "Envie um arquivo .csv ou .xlsx com as perguntas.",
 	},
 	VIEW_AI: {
-		"title": "Gerar com IA",
-		"subtitle": "Gere perguntas via backend, revise a previa e aprove somente o que fizer sentido.",
+		"title": "Perguntas com IA",
+		"subtitle": "Gere uma prévia, revise uma a uma e salve só as aprovadas.",
 	},
 }
+
+# Navegacao: rotulo sempre visivel + icone (nunca so icone, nunca so cor).
+const NAV_ITEMS := [
+	{"view": VIEW_DASHBOARD, "label": "Visão geral", "icon": "chart"},
+	{"view": VIEW_ROOM, "label": "Sala e código", "icon": "projector"},
+	{"view": VIEW_STUDENTS, "label": "Respostas ao vivo", "icon": "users"},
+	{"view": VIEW_BANK, "label": "Banco de perguntas", "icon": "book"},
+	{"view": VIEW_IMPORT, "label": "Importar planilha", "icon": "upload"},
+	{"view": VIEW_AI, "label": "Perguntas com IA", "icon": "sparkles"},
+]
+const SIDEBAR_WIDTH := 248.0
+const METRIC_ICONS := {"A": "users", "P": "book", "M": "target", "S": "star", "R": "check", "E": "clock", "F": "flag"}
 
 @onready var background: ColorRect = $Background
 @onready var soft_glow_top: ColorRect = $SoftGlowTop
@@ -214,6 +226,22 @@ var pergunta_exclusao_id := 0
 var pergunta_exclusao_sala_id := 0
 var pergunta_exclusao_todas := false
 
+# Elementos montados em codigo pelo redesenho (navegacao compacta, codigo da sala, ao vivo).
+var compact_nav: VBoxContainer
+var compact_menu_button: Button
+var compact_menu_panel: PanelContainer
+var compact_nav_buttons := {}
+var sidebar_nav_buttons := {}
+var room_code_cards: Array[Dictionary] = []
+var projection_layer: CanvasLayer
+var projection_code_label: Label
+var projection_room_label: Label
+var projection_close_button: Button
+var live_labels: Array[PanelContainer] = []
+var last_live_update := ""
+var wide_layout := true
+var phone_layout := false
+
 func _ready() -> void:
 	# Valida sessao antes de montar controles que dependem do professor autenticado.
 	SettingsManager.pause_tree_when_open = false
@@ -241,7 +269,7 @@ func _ready() -> void:
 	_render_question_bank()
 	_render_generated_questions()
 	_set_import_feedback("Aguardando o envio de uma planilha .csv ou .xlsx.", STATUS_INFO)
-	_show_ia_feedback("Preencha os dados para gerar uma previa de perguntas.", STATUS_INFO)
+	_show_ia_feedback("Preencha os dados para gerar uma prévia de perguntas.", STATUS_INFO)
 	_show_status("Painel pronto para carregar as salas do professor.", STATUS_INFO)
 
 	# Resize de desktop/Web recalcula grids e largura da barra lateral.
@@ -339,14 +367,24 @@ func _load_initial_data() -> void:
 
 func _apply_theme() -> void:
 	UITheme.apply_font_tree(self)
-	background.color = COLOR_BACKGROUND
-	soft_glow_top.color = COLOR_GLOW_PRIMARY
-	soft_glow_bottom.color = COLOR_GLOW_SECONDARY
-	_apply_surface_panel(sidebar, COLOR_SIDEBAR, COLOR_SIDEBAR_BORDER, 28, 0.05)
-	_apply_surface_panel(header, COLOR_SURFACE, COLOR_BORDER, 24, 0.08)
-	_apply_surface_panel(content_shell, COLOR_SURFACE, COLOR_BORDER, 26, 0.06)
+	# Fundo de papel com curvas de nivel, igual as telas do aluno.
+	background.color = UITheme.PAPER
+	soft_glow_top.visible = false
+	soft_glow_bottom.visible = false
+	if get_node_or_null("Backdrop") == null:
+		var backdrop := ScreenKit.add_backdrop(self)
+		move_child(backdrop, background.get_index() + 1)
 
-	# Aplica superficie consistente aos cards estaticos das seis paginas.
+	sidebar.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.FOREST, UITheme.RADIUS_L, UITheme.SPACE_M, UITheme.FOREST))
+	header.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.SURFACE, UITheme.RADIUS_L, UITheme.SPACE_L))
+	# Conteudo direto sobre o fundo: evita "card dentro de card".
+	content_shell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var header_margin := header.get_node_or_null("Margin") as MarginContainer
+	if header_margin != null:
+		for side in ["left", "top", "right", "bottom"]:
+			header_margin.add_theme_constant_override("margin_" + side, 0)
+
+	# Cards estaticos das paginas.
 	for panel in [
 		dashboard_hero_card,
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaHero"),
@@ -363,38 +401,42 @@ func _apply_theme() -> void:
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaFormCard"),
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaSummaryCard"),
 	]:
-		_apply_surface_panel(panel as PanelContainer, COLOR_SURFACE, COLOR_BORDER, 22, 0.05)
+		(panel as PanelContainer).add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.SURFACE, UITheme.RADIUS_L, 0))
 
-	UITheme.apply_title(page_title, 32, COLOR_TEXT)
-	UITheme.apply_subtitle(page_subtitle, 17, COLOR_MUTED)
-	UITheme.apply_subtitle(status_label, 15, COLOR_MUTED)
-	UITheme.apply_subtitle(current_room_label, 15, COLOR_ACCENT_DARK)
+	# Cartao de sala antigo dentro do painel geral repete a pagina "Sala e codigo".
+	var legacy_room_panel := dashboard_secondary_grid.get_node_or_null("PainelSala") as Control
+	if legacy_room_panel != null:
+		legacy_room_panel.visible = false
+
+	UITheme.apply_title(page_title, UITheme.TEXT_TITLE, UITheme.INK)
+	UITheme.apply_subtitle(page_subtitle, UITheme.TEXT_BODY - 2, UITheme.INK_MUTED)
+	UITheme.apply_subtitle(status_label, UITheme.TEXT_CAPTION, UITheme.INK_MUTED)
 	page_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_apply_badge_panel(current_room_badge, _tint_color(COLOR_ACCENT, 0.86), COLOR_ACCENT)
+	current_room_badge.visible = false
 
-	UITheme.apply_title(dashboard_hero_title, 24, COLOR_TEXT)
-	UITheme.apply_subtitle(dashboard_hero_description, 15, COLOR_MUTED)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaHero/GerenciarSalaHeroMargin/GerenciarSalaHeroVBox/TituloGerenciarSala"), 22, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox/TituloSalaCardGerenciar"), 20, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelMaterias/MateriasMargin/MateriasVBox/TituloMaterias"), 20, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelDificuldades/DificuldadesMargin/DificuldadesVBox/TituloDificuldades"), 20, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardSecondaryGrid/PainelAtividades/AtividadesMargin/AtividadesVBox/TituloAtividades"), 20, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/RankingFinalPanel/RankingFinalMargin/RankingFinalVBox/RankingFinalTitle"), 20, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/AcompanhamentoPage/AcompanhamentoHero/AcompanhamentoHeroMargin/AcompanhamentoHeroVBox/TituloAcompanhamento"), 22, COLOR_TEXT)
-	UITheme.apply_button(botao_exportar_pdf_turma, UITheme.BUTTON_SECONDARY, 15)
-	UITheme.apply_button(botao_exportar_csv, UITheme.BUTTON_PRIMARY, 15)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/BancoPerguntasPage/PerguntasHeaderCard/PerguntasHeaderMargin/PerguntasHeaderVBox/PerguntasHeaderTop/PerguntasTituloBox/TituloBancoPerguntas"), 22, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/ImportarPerguntasPage/ImportarIntroCard/ImportarIntroMargin/ImportarIntroVBox/TituloImportar"), 22, COLOR_TEXT)
-	UITheme.apply_title(get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaIntroCard/IaIntroMargin/IaIntroVBox/TituloIa"), 22, COLOR_TEXT)
+	for title_path in [
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaHero/GerenciarSalaHeroMargin/GerenciarSalaHeroVBox/TituloGerenciarSala",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox/TituloSalaCardGerenciar",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelMaterias/MateriasMargin/MateriasVBox/TituloMaterias",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelDificuldades/DificuldadesMargin/DificuldadesVBox/TituloDificuldades",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardSecondaryGrid/PainelAtividades/AtividadesMargin/AtividadesVBox/TituloAtividades",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/RankingFinalPanel/RankingFinalMargin/RankingFinalVBox/RankingFinalTitle",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/AcompanhamentoPage/AcompanhamentoHero/AcompanhamentoHeroMargin/AcompanhamentoHeroVBox/TituloAcompanhamento",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/BancoPerguntasPage/PerguntasHeaderCard/PerguntasHeaderMargin/PerguntasHeaderVBox/PerguntasHeaderTop/PerguntasTituloBox/TituloBancoPerguntas",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/ImportarPerguntasPage/ImportarIntroCard/ImportarIntroMargin/ImportarIntroVBox/TituloImportar",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaIntroCard/IaIntroMargin/IaIntroVBox/TituloIa",
+	]:
+		var title_label := get_node_or_null(title_path) as Label
+		if title_label != null:
+			UITheme.apply_title(title_label, UITheme.TEXT_TITLE_S, UITheme.INK)
+			title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_title(dashboard_hero_title, UITheme.TEXT_TITLE_S, UITheme.INK)
+	dashboard_hero_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_subtitle(dashboard_hero_description, UITheme.TEXT_BODY - 2, UITheme.INK_MUTED)
 
-	# Aplica tipografia secundaria aos textos descritivos do painel.
+	# Textos descritivos: corpo legivel (16 px base, escala com a acessibilidade).
 	for label in [
-		sidebar_brand_title,
-		sidebar_brand_subtitle,
-		sidebar_description,
-		sidebar_footer_title,
-		sidebar_footer_subtitle,
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelMaterias/MateriasMargin/MateriasVBox/DescricaoMaterias"),
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelDificuldades/DificuldadesMargin/DificuldadesVBox/DescricaoDificuldades"),
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardSecondaryGrid/PainelAtividades/AtividadesMargin/AtividadesVBox/DescricaoAtividades"),
@@ -405,7 +447,6 @@ func _apply_theme() -> void:
 		get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox/DescricaoSalaCardGerenciar"),
 		resumo_acompanhamento,
 		resumo_banco_perguntas,
-		contador_banco_perguntas,
 		importar_feedback,
 		ia_label_feedback,
 		ia_label_resumo,
@@ -413,60 +454,387 @@ func _apply_theme() -> void:
 		sala_atual_info,
 		sala_codigo_info,
 	]:
-		UITheme.apply_subtitle(label as Label, 16, COLOR_MUTED if label != contador_banco_perguntas else COLOR_ACCENT_DARK)
-
-	UITheme.apply_subtitle(sidebar_brand_title, 18, COLOR_SIDEBAR_TEXT)
-	UITheme.apply_subtitle(sidebar_brand_subtitle, 13, COLOR_SIDEBAR_MUTED)
-	UITheme.apply_subtitle(sidebar_description, 14, COLOR_SIDEBAR_MUTED)
-	UITheme.apply_subtitle(sidebar_footer_title, 14, COLOR_SIDEBAR_TEXT)
-	UITheme.apply_subtitle(sidebar_footer_subtitle, 13, COLOR_SIDEBAR_MUTED)
+		UITheme.apply_subtitle(label as Label, UITheme.TEXT_BODY - 2, UITheme.INK_MUTED)
+		(label as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_field_label(contador_banco_perguntas, UITheme.TEXT_BODY - 2, UITheme.FOREST)
+	# O codigo agora aparece no cartao grande; as linhas de texto antigas ficam ocultas.
+	sala_codigo_info.visible = false
 
 	_apply_line_edit_palette(input_nome_sala)
+	input_nome_sala.placeholder_text = "Nome da nova sala (ex.: 5º ano B)"
 	_apply_line_edit_palette(input_busca_perguntas)
+	input_busca_perguntas.placeholder_text = "Buscar no título, enunciado ou matéria"
 	_apply_line_edit_palette(ia_tema_input)
 	_apply_line_edit_palette(ia_materia_input)
-	_apply_option_button_palette(seletor_salas)
-	_apply_option_button_palette(filtro_materia_perguntas)
-	_apply_option_button_palette(filtro_dificuldade_perguntas)
-	_apply_option_button_palette(import_room_selector)
-	_apply_option_button_palette(ia_room_selector)
-	_apply_option_button_palette(ia_dificuldade_select)
-	_apply_spin_box_palette(ia_quantidade_input)
-	_apply_spin_box_palette(ia_pontuacao_input)
-	_apply_spin_box_palette(ia_tempo_input)
-	# Estiliza todos os rotulos do formulario de geracao por IA.
-	for label_name in [
-		"IaSalaLabel",
-		"IaTemaLabel",
-		"IaMateriaLabel",
-		"IaDificuldadeLabel",
-		"IaQuantidadeLabel",
-		"IaPontuacaoLabel",
-		"IaTempoLabel",
-	]:
-		UITheme.apply_field_label(ia_form_grid.get_node(label_name) as Label, 16, COLOR_TEXT)
+	for option in [seletor_salas, filtro_materia_perguntas, filtro_dificuldade_perguntas, import_room_selector, ia_room_selector, ia_dificuldade_select]:
+		_apply_option_button_palette(option)
+	for spin in [ia_quantidade_input, ia_pontuacao_input, ia_tempo_input]:
+		_apply_spin_box_palette(spin)
+	for label_name in ["IaSalaLabel", "IaTemaLabel", "IaMateriaLabel", "IaDificuldadeLabel", "IaQuantidadeLabel", "IaPontuacaoLabel", "IaTempoLabel"]:
+		var field_label := ia_form_grid.get_node_or_null(label_name) as Label
+		if field_label != null:
+			UITheme.apply_field_label(field_label, UITheme.TEXT_BODY - 2, UITheme.INK)
 
-	_apply_button_palette(botao_atualizar_salas_header, COLOR_SURFACE_ALT, COLOR_BORDER, COLOR_TEXT)
-	_apply_button_palette(botao_sair, STATUS_ERROR, _shade_color(STATUS_ERROR, 0.24))
-	_apply_button_palette(botao_criar_sala, COLOR_ACCENT, COLOR_ACCENT_DARK)
-	_apply_button_palette(botao_atualizar_salas, STATUS_INFO, _shade_color(STATUS_INFO, 0.24))
-	_apply_button_palette(botao_apagar_sala, STATUS_ERROR, _shade_color(STATUS_ERROR, 0.24))
-	_apply_button_palette(botao_atualizar_perguntas, STATUS_INFO, _shade_color(STATUS_INFO, 0.24))
-	_apply_button_palette(botao_expandir_todas, COLOR_SURFACE_ALT, COLOR_BORDER, COLOR_TEXT)
-	_apply_button_palette(botao_recolher_todas, COLOR_SURFACE_ALT, COLOR_BORDER, COLOR_TEXT)
-	_apply_button_palette(botao_eliminar_perguntas, STATUS_ERROR, _shade_color(STATUS_ERROR, 0.24))
-	_apply_button_palette(botao_baixar_modelo, COLOR_SURFACE_ALT, COLOR_BORDER, COLOR_TEXT)
-	_apply_button_palette(botao_importar, COLOR_ACCENT, COLOR_ACCENT_DARK)
-	_apply_button_palette(ia_botao_gerar, COLOR_ACCENT, COLOR_ACCENT_DARK)
-	_apply_button_palette(ia_botao_salvar, STATUS_OK, _shade_color(STATUS_OK, 0.22))
-	_apply_button_palette(ia_botao_aprovar_todas, STATUS_OK, _shade_color(STATUS_OK, 0.22))
-	_apply_button_palette(ia_botao_rejeitar_todas, STATUS_ERROR, _shade_color(STATUS_ERROR, 0.22))
+	# Botoes: uma acao principal por pagina; perigo sempre com texto explicito.
+	_style_action(botao_atualizar_salas_header, UITheme.BUTTON_SURFACE, "Atualizar", "refresh")
+	_style_action(botao_sair, UITheme.BUTTON_GHOST, "Sair", "logout")
+	_style_action(botao_criar_sala, UITheme.BUTTON_PRIMARY, "Criar sala", "plus")
+	_style_action(botao_atualizar_salas, UITheme.BUTTON_SURFACE, "Atualizar lista", "refresh")
+	_style_action(botao_apagar_sala, UITheme.BUTTON_DANGER, "Apagar sala", "trash")
+	_style_action(botao_exportar_pdf_turma, UITheme.BUTTON_SURFACE, "Relatório da turma (PDF)", "download")
+	_style_action(botao_exportar_csv, UITheme.BUTTON_SURFACE, "Planilha da turma (CSV)", "download")
+	_style_action(botao_atualizar_perguntas, UITheme.BUTTON_SURFACE, "Atualizar", "refresh")
+	_style_action(botao_expandir_todas, UITheme.BUTTON_SURFACE, "Abrir todas", "eye")
+	_style_action(botao_recolher_todas, UITheme.BUTTON_SURFACE, "Fechar todas", "close")
+	_style_action(botao_eliminar_perguntas, UITheme.BUTTON_DANGER, "Apagar todas", "trash")
+	_style_action(botao_baixar_modelo, UITheme.BUTTON_SURFACE, "Baixar modelo", "download")
+	_style_action(botao_importar, UITheme.BUTTON_PRIMARY, "Escolher planilha", "upload")
+	_style_action(ia_botao_gerar, UITheme.BUTTON_PRIMARY, "Gerar prévia", "sparkles")
+	_style_action(ia_botao_salvar, UITheme.BUTTON_SECONDARY, "Salvar aprovadas", "check")
+	_style_action(ia_botao_aprovar_todas, UITheme.BUTTON_SURFACE, "Aprovar todas", "check")
+	_style_action(ia_botao_rejeitar_todas, UITheme.BUTTON_SURFACE, "Rejeitar todas", "cross")
 
-	sidebar_toggle.modulate = Color.WHITE
-	_apply_surface_panel(current_room_badge, _tint_color(COLOR_ACCENT, 0.88), COLOR_ACCENT, 999, 0.0)
-
+	_wrap_report_actions()
+	# Larguras fixas da cena (190-420 px) impediam o formulario de caber em 360 px.
+	for fixed in ia_form_grid.get_children() + [botao_baixar_modelo, botao_importar, import_room_selector]:
+		if fixed is Control:
+			(fixed as Control).custom_minimum_size.x = 0
+	_build_sidebar()
+	_build_compact_nav()
+	_build_room_code_cards()
+	_build_live_indicators()
+	_build_projection_overlay()
 	_apply_sidebar_styles()
 	_refresh_header_context()
+
+
+func _style_action(button: Button, variant: String, text_value: String, icon_name: String) -> void:
+	if button == null:
+		return
+	button.text = text_value
+	UITheme.apply_button(button, variant, UITheme.TEXT_BODY - 2)
+	var scheme := UITheme._button_scheme(variant)
+	Icons.set_button_icon(button, icon_name, scheme.get("font", UITheme.INK), 20)
+	button.tooltip_text = text_value
+
+
+func _wrap_report_actions() -> void:
+	# Grupos de botoes quebram linha em telas estreitas (HBox fixo estourava 360 px).
+	_wrap_in_flow(botao_exportar_pdf_turma.get_parent())
+	_wrap_in_flow(botao_importar.get_parent())
+
+
+func _wrap_in_flow(actions: Node) -> void:
+	if actions is HFlowContainer:
+		return
+	var flow := HFlowContainer.new()
+	flow.name = actions.name
+	flow.add_theme_constant_override("h_separation", UITheme.SPACE_S)
+	flow.add_theme_constant_override("v_separation", UITheme.SPACE_S)
+	var holder := actions.get_parent()
+	var index := actions.get_index()
+	for child in actions.get_children():
+		actions.remove_child(child)
+		if child is Control:
+			(child as Control).custom_minimum_size.x = 0.0
+		flow.add_child(child)
+	holder.remove_child(actions)
+	actions.queue_free()
+	holder.add_child(flow)
+	holder.move_child(flow, index)
+
+
+func _build_sidebar() -> void:
+	# Barra lateral: marca, navegacao com rotulos e rodape com o professor e a sala.
+	sidebar_toggle.visible = false
+	sidebar_description.visible = false
+	sidebar_brand_title.text = "Jornada do Conhecimento"
+	sidebar_brand_subtitle.text = "Painel do professor"
+	UITheme.apply_font_only(sidebar_brand_title, UITheme.TEXT_BODY - 1)
+	sidebar_brand_title.add_theme_color_override("font_color", UITheme.TEXT_INVERSE)
+	sidebar_brand_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_body_font(sidebar_brand_subtitle, UITheme.TEXT_CAPTION, UITheme.APP_SIDEBAR_MUTED)
+	var footer := sidebar.get_node_or_null("Margin/VBox/SidebarFooter") as PanelContainer
+	if footer != null:
+		footer.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.FOREST_LIGHT, UITheme.RADIUS_M, UITheme.SPACE_S, UITheme.FOREST_LIGHT))
+	var professor_name := ProfessorSession.professor_name.strip_edges()
+	sidebar_footer_title.text = professor_name if not professor_name.is_empty() else "Professor(a)"
+	sidebar_footer_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sidebar_footer_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_font_only(sidebar_footer_title, UITheme.TEXT_BODY - 2)
+	sidebar_footer_title.add_theme_color_override("font_color", UITheme.TEXT_INVERSE)
+	UITheme.apply_body_font(sidebar_footer_subtitle, UITheme.TEXT_CAPTION, UITheme.APP_SIDEBAR_MUTED)
+
+	var buttons := {
+		VIEW_DASHBOARD: botao_dashboard,
+		VIEW_ROOM: botao_gerenciar_sala_menu,
+		VIEW_STUDENTS: botao_acompanhamento,
+		VIEW_BANK: botao_banco_perguntas,
+		VIEW_IMPORT: botao_importar_pagina,
+		VIEW_AI: botao_gerar_ia_pagina,
+	}
+	for item in NAV_ITEMS:
+		var button: Button = buttons[item["view"]]
+		button.custom_minimum_size = Vector2(0, 52)
+		button.tooltip_text = item["label"]
+		var label := button.get_node_or_null("Layout/Label") as Label
+		if label != null:
+			label.text = item["label"]
+		sidebar_nav_buttons[item["view"]] = button
+
+
+func _build_compact_nav() -> void:
+	# Tablet/celular: botao "Menu" com a pagina atual abre a lista completa de paginas
+	# (todas visiveis de uma vez, alvos de 52 px, sem depender de rolagem lateral).
+	if compact_nav != null:
+		return
+	compact_nav = VBoxContainer.new()
+	compact_nav.name = "CompactNav"
+	compact_nav.add_theme_constant_override("separation", UITheme.SPACE_S)
+	compact_nav.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	compact_menu_button = UITheme.make_button("Menu", UITheme.BUTTON_SURFACE, UITheme.TEXT_BODY - 1)
+	compact_menu_button.name = "CompactMenuButton"
+	compact_menu_button.custom_minimum_size = Vector2(0, 52)
+	compact_menu_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	compact_menu_button.toggle_mode = true
+	compact_menu_button.toggled.connect(_on_compact_menu_toggled)
+	compact_nav.add_child(compact_menu_button)
+	compact_menu_panel = PanelContainer.new()
+	compact_menu_panel.name = "CompactMenu"
+	compact_menu_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.SURFACE, UITheme.RADIUS_L, UITheme.SPACE_S))
+	compact_menu_panel.visible = false
+	compact_nav.add_child(compact_menu_panel)
+	var grid := GridContainer.new()
+	grid.name = "CompactMenuGrid"
+	grid.add_theme_constant_override("h_separation", UITheme.SPACE_S)
+	grid.add_theme_constant_override("v_separation", UITheme.SPACE_S)
+	compact_menu_panel.add_child(grid)
+	for item in NAV_ITEMS:
+		var button := UITheme.make_button(item["label"], UITheme.BUTTON_TAB_INACTIVE, UITheme.TEXT_BODY - 2)
+		button.name = "Nav_" + str(item["view"])
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(0, 52)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.set_meta(&"nav_icon", item["icon"])
+		button.pressed.connect(_on_navigation_pressed.bind(item["view"]))
+		grid.add_child(button)
+		compact_nav_buttons[item["view"]] = button
+	var main_column := header.get_parent()
+	main_column.add_child(compact_nav)
+	main_column.move_child(compact_nav, header.get_index() + 1)
+
+
+func _on_compact_menu_toggled(open: bool) -> void:
+	compact_menu_panel.visible = open
+	_refresh_compact_menu_button()
+	if open:
+		var active := compact_nav_buttons.get(current_view) as Button
+		if active != null:
+			active.grab_focus()
+
+
+func _refresh_compact_menu_button() -> void:
+	if compact_menu_button == null:
+		return
+	var open := compact_menu_panel.visible
+	var page_info: Dictionary = PAGE_META.get(current_view, PAGE_META[VIEW_DASHBOARD])
+	compact_menu_button.text = "Fechar menu" if open else "Menu · %s" % str(page_info.get("title", ""))
+	compact_menu_button.set_pressed_no_signal(open)
+	UITheme.apply_button(compact_menu_button, UITheme.BUTTON_SURFACE, UITheme.TEXT_BODY - 1)
+	compact_menu_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	compact_menu_button.autowrap_mode = TextServer.AUTOWRAP_OFF
+	Icons.set_button_icon(compact_menu_button, "close" if open else "menu", UITheme.INK, 22)
+
+func _build_room_code_cards() -> void:
+	# Cartao do codigo: grande, alto contraste e com acao de projetar em tela cheia.
+	if not room_code_cards.is_empty():
+		return
+	var targets := [
+		{"page": dashboard_page, "index": 0},
+		{"page": gerenciar_sala_page, "index": 0},
+	]
+	for target in targets:
+		var parts := _create_room_code_card()
+		var page: Control = target["page"]
+		page.add_child(parts["panel"])
+		page.move_child(parts["panel"], int(target["index"]))
+		room_code_cards.append(parts)
+
+
+func _create_room_code_card() -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.name = "RoomCodeCard"
+	panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.FOREST, UITheme.RADIUS_L, UITheme.SPACE_L, UITheme.FOREST))
+	var layout := BoxContainer.new()
+	layout.add_theme_constant_override("separation", UITheme.SPACE_L)
+	panel.add_child(layout)
+	var texts := ScreenKit.vbox(UITheme.SPACE_XS)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(texts)
+	var eyebrow := Label.new()
+	eyebrow.text = "Código da sala"
+	UITheme.apply_eyebrow(eyebrow, UITheme.SUN, UITheme.TEXT_CAPTION + 1)
+	texts.add_child(eyebrow)
+	var code := Label.new()
+	code.name = "RoomCode"
+	UITheme.apply_font_only(code, 52)
+	code.add_theme_color_override("font_color", UITheme.TEXT_INVERSE)
+	code.add_theme_font_override("font", _spaced_font(0.12))
+	texts.add_child(code)
+	var room_name := Label.new()
+	room_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_body_font(room_name, UITheme.TEXT_BODY, UITheme.APP_SIDEBAR_MUTED)
+	texts.add_child(room_name)
+	var actions := ScreenKit.vbox(UITheme.SPACE_S)
+	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	layout.add_child(actions)
+	var project := UITheme.make_button("Projetar código", UITheme.BUTTON_PRIMARY, UITheme.TEXT_BODY)
+	Icons.set_button_icon(project, "projector", UITheme.INK, 22)
+	project.pressed.connect(_open_projection)
+	actions.add_child(project)
+	var copy := UITheme.make_button("Copiar código", UITheme.BUTTON_SURFACE, UITheme.TEXT_BODY - 2)
+	Icons.set_button_icon(copy, "copy", UITheme.INK, 20)
+	copy.pressed.connect(_copy_room_code)
+	actions.add_child(copy)
+	return {"panel": panel, "layout": layout, "code": code, "name": room_name, "project": project, "copy": copy, "actions": actions}
+
+
+func _spaced_font(spacing_ratio: float) -> FontVariation:
+	# Espaco extra entre letras deixa o codigo legivel no projetor (K7P2QX, nao K7P2QX colado).
+	var variation := FontVariation.new()
+	variation.base_font = UITheme.FONT_RESOURCE
+	variation.spacing_glyph = roundi(52.0 * spacing_ratio)
+	return variation
+
+
+func _build_live_indicators() -> void:
+	# Selo "ao vivo" com horario da ultima atualizacao (texto + icone, nao so cor).
+	if not live_labels.is_empty():
+		return
+	for vbox_path in [
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardHeroCard/HeroMargin/HeroVBox",
+		"SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/AcompanhamentoPage/AcompanhamentoHero/AcompanhamentoHeroMargin/AcompanhamentoHeroVBox",
+	]:
+		var box := get_node_or_null(vbox_path) as VBoxContainer
+		if box == null:
+			continue
+		var live := ScreenKit.status_box("Aguardando a primeira atualização…", STATUS_INFO)
+		live.name = "LiveStatus"
+		live.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(live)
+		box.move_child(live, 0)
+		live_labels.append(live)
+
+
+func _set_live_status(message: String, color_value: Color) -> void:
+	for live in live_labels:
+		ScreenKit.set_status(live, message, color_value)
+
+
+func _mark_live_update() -> void:
+	var clock := Time.get_time_string_from_system()
+	last_live_update = clock
+	_set_live_status("Ao vivo · atualizado às %s" % clock, STATUS_OK)
+
+
+func _build_projection_overlay() -> void:
+	# Tela cheia para o projetor: so o codigo, o nome da sala e a instrucao curta.
+	if projection_layer != null:
+		return
+	projection_layer = CanvasLayer.new()
+	projection_layer.name = "ProjecaoCodigo"
+	projection_layer.layer = 60
+	projection_layer.visible = false
+	add_child(projection_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	projection_layer.add_child(root)
+	var bg := ColorRect.new()
+	bg.color = UITheme.FOREST
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var stack := ScreenKit.vbox(UITheme.SPACE_L)
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(stack)
+	var instruction := Label.new()
+	instruction.name = "ProjectionInstruction"
+	instruction.text = "Abra o jogo, toque em Entrar como aluno e digite o código:"
+	instruction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_body_font(instruction, UITheme.TEXT_TITLE, UITheme.TEXT_INVERSE)
+	stack.add_child(instruction)
+	var code_panel := PanelContainer.new()
+	code_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.SURFACE, UITheme.RADIUS_L, UITheme.SPACE_XL, UITheme.SUN))
+	stack.add_child(code_panel)
+	projection_code_label = Label.new()
+	projection_code_label.name = "ProjectionCode"
+	projection_code_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	projection_code_label.add_theme_color_override("font_color", UITheme.INK)
+	code_panel.add_child(projection_code_label)
+	projection_room_label = Label.new()
+	projection_room_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	projection_room_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_font_only(projection_room_label, UITheme.TEXT_TITLE)
+	projection_room_label.add_theme_color_override("font_color", UITheme.SUN)
+	stack.add_child(projection_room_label)
+	projection_close_button = UITheme.make_button("Fechar", UITheme.BUTTON_SURFACE, UITheme.TEXT_BODY)
+	Icons.set_button_icon(projection_close_button, "close", UITheme.INK, 22)
+	projection_close_button.anchor_left = 1.0
+	projection_close_button.anchor_right = 1.0
+	projection_close_button.offset_left = -160
+	projection_close_button.offset_right = -16
+	projection_close_button.offset_top = 16
+	projection_close_button.offset_bottom = 68
+	projection_close_button.pressed.connect(_close_projection)
+	root.add_child(projection_close_button)
+
+
+func _open_projection() -> void:
+	if not ProfessorSession.has_current_room():
+		_show_status("Escolha ou crie uma sala para mostrar o código.", STATUS_WARNING)
+		return
+	var code := ProfessorSession.current_room_code.strip_edges().to_upper()
+	var room_name := ProfessorSession.current_room_name.strip_edges()
+	var viewport_size := get_viewport_rect().size
+	# Codigo ocupa a maior parte da largura sem ultrapassar 38% da altura.
+	var code_size := int(clampf(minf(viewport_size.x * 0.82 / maxf(1.0, float(code.length()) * 0.78), viewport_size.y * 0.38), 48.0, 320.0))
+	var variation := FontVariation.new()
+	variation.base_font = UITheme.FONT_RESOURCE
+	variation.spacing_glyph = roundi(code_size * 0.1)
+	projection_code_label.add_theme_font_override("font", variation)
+	projection_code_label.add_theme_font_size_override("font_size", code_size)
+	projection_code_label.set_meta(&"accessibility_base_font_size", code_size)
+	projection_code_label.text = code
+	projection_room_label.text = room_name
+	projection_layer.visible = true
+	projection_close_button.grab_focus()
+
+
+func _close_projection() -> void:
+	projection_layer.visible = false
+	for parts in room_code_cards:
+		if (parts["panel"] as Control).is_visible_in_tree():
+			(parts["project"] as Button).grab_focus()
+			return
+
+
+func _copy_room_code() -> void:
+	if not ProfessorSession.has_current_room():
+		return
+	DisplayServer.clipboard_set(ProfessorSession.current_room_code.strip_edges().to_upper())
+	_show_status("Código copiado.", STATUS_OK)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if projection_layer != null and projection_layer.visible and event.is_action_pressed("ui_cancel"):
+		_close_projection()
+		get_viewport().set_input_as_handled()
+
 
 func _setup_ia_form() -> void:
 	ia_dificuldade_select.clear()
@@ -482,50 +850,88 @@ func _setup_ia_form() -> void:
 	ia_tempo_input.suffix = " segundos"
 
 func _update_responsive_layout() -> void:
-	# Define grades e tamanhos a partir da largura efetiva apos escala de fonte.
+	# Grades e navegacao conforme a largura efetiva (ja considerando a escala de texto).
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var font_scale: float = SettingsManager.font_scale
-	var compact := viewport_size.x < 1260.0 * font_scale
-	var content_width: float = content_shell.size.x
-	# Antes do primeiro frame estima a largura porque o container ainda pode medir zero.
-	if content_width <= 0.0:
-		content_width = viewport_size.x - (sidebar.custom_minimum_size.x + (32.0 if compact else 48.0))
+	var font_scale: float = maxf(SettingsManager.font_scale, 0.5)
+	wide_layout = viewport_size.x >= 1024.0 * font_scale
+	phone_layout = viewport_size.x < 600.0
+	var outer := 12 if phone_layout else (16 if not wide_layout else 20)
+	safe_area.add_theme_constant_override("margin_left", outer)
+	safe_area.add_theme_constant_override("margin_top", outer)
+	safe_area.add_theme_constant_override("margin_right", outer)
+	safe_area.add_theme_constant_override("margin_bottom", outer)
+	shell.add_theme_constant_override("separation", UITheme.SPACE_M if wide_layout else 0)
+	sidebar.visible = wide_layout
+	if compact_nav != null:
+		compact_nav.visible = not wide_layout
+		var menu_grid := compact_menu_panel.get_node("CompactMenuGrid") as GridContainer
+		menu_grid.columns = 1 if phone_layout else 2
+	var content_width := viewport_size.x - outer * 2.0 - (SIDEBAR_WIDTH + UITheme.SPACE_M if wide_layout else 0.0)
 	var effective_content_width := content_width / font_scale
-	var compact_content: bool = effective_content_width < 980.0
-	var web := OS.has_feature("web")
-	if web:
-		# A largura disponível não pode depender da largura mínima do próprio cabeçalho.
-		content_width = viewport_size.x - sidebar.custom_minimum_size.x - SettingsButtonLayout.CONTENT_SAFE_MARGIN - 48.0
-		effective_content_width = content_width / font_scale
-		compact_content = effective_content_width < 980.0
-		header_layout.vertical = effective_content_width < 1150.0
 
-	safe_area.add_theme_constant_override("margin_left", 16 if compact else 24)
-	safe_area.add_theme_constant_override("margin_top", 16 if viewport_size.y < 760.0 else 24)
-	# Mantem uma faixa livre para a engrenagem flutuante, inclusive ao rolar o painel.
-	safe_area.add_theme_constant_override("margin_right", roundi(SettingsButtonLayout.CONTENT_SAFE_MARGIN))
-	safe_area.add_theme_constant_override("margin_bottom", 16 if viewport_size.y < 760.0 else 24)
-	shell.add_theme_constant_override("separation", 16 if compact else 22)
-	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if web else ScrollContainer.SCROLL_MODE_DISABLED
+	# Cabecalho: a engrenagem fica no canto; o cartao reserva espaco a direita dela.
+	var header_style := header.get_theme_stylebox("panel") as StyleBoxFlat
+	if header_style != null:
+		var pad := UITheme.SPACE_M if phone_layout else UITheme.SPACE_L
+		header_style.content_margin_left = pad
+		header_style.content_margin_top = pad
+		header_style.content_margin_bottom = pad
+		header_style.content_margin_right = 72 if (not wide_layout or effective_content_width < 900.0) else pad + 56
+	header_layout.vertical = effective_content_width < 900.0
+	header_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL if header_layout.vertical else Control.SIZE_SHRINK_END
+	header.custom_minimum_size.y = 0
+	page_subtitle.visible = not phone_layout
+	UITheme.apply_title(page_title, UITheme.TEXT_TITLE_S if phone_layout else UITheme.TEXT_TITLE, UITheme.INK)
+	header_actions.alignment = BoxContainer.ALIGNMENT_BEGIN if header_layout.vertical else BoxContainer.ALIGNMENT_END
+	header_actions.add_theme_constant_override("separation", UITheme.SPACE_S)
+	# Celular: o seletor de sala ganha linha propria, de largura total, acima do menu.
+	var selector_parent: Node = compact_nav if (phone_layout and compact_nav != null) else header_actions
+	if seletor_salas.get_parent() != selector_parent:
+		seletor_salas.reparent(selector_parent, false)
+		selector_parent.move_child(seletor_salas, 0)
+	seletor_salas.autowrap_mode = TextServer.AUTOWRAP_OFF
+	seletor_salas.custom_minimum_size = Vector2(0.0 if phone_layout else 260.0, 52.0 if phone_layout else 48.0)
+	seletor_salas.size_flags_horizontal = Control.SIZE_EXPAND_FILL if header_layout.vertical else Control.SIZE_FILL
+	seletor_salas.clip_text = true
+	seletor_salas.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	seletor_salas.fit_to_longest_item = false
+	# No celular, "Atualizar" vira so o icone de recarregar (com dica) para caber ao lado do seletor.
+	botao_atualizar_salas_header.text = "" if phone_layout else "Atualizar"
+	botao_atualizar_salas_header.custom_minimum_size = Vector2(48.0, 48.0)
+	botao_sair.custom_minimum_size = Vector2(48.0, 48.0)
+	header_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for action in header_actions.get_children():
+		if action is Control:
+			(action as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	metrics_grid.columns = 1 if effective_content_width < 700.0 else (2 if effective_content_width < 1080.0 else (3 if effective_content_width < 1420.0 else 4))
+	var page_stack := content_scroll.get_node_or_null("PageStack") as VBoxContainer
+	if page_stack != null:
+		page_stack.add_theme_constant_override("separation", UITheme.SPACE_M)
+	for page in [dashboard_page, gerenciar_sala_page, acompanhamento_page, banco_page, importar_page, ia_page]:
+		(page as VBoxContainer).add_theme_constant_override("separation", UITheme.SPACE_M)
+	metrics_grid.columns = 2 if effective_content_width < 700.0 else (3 if effective_content_width < 1100.0 else 4)
 	dashboard_body_grid.columns = 1 if effective_content_width < 900.0 else (2 if effective_content_width < 1320.0 else 3)
 	dashboard_secondary_grid.columns = 1
 	gerenciar_sala_grid.columns = 1
-	acoes_sala.columns = 1 if effective_content_width < 900.0 else 3
-	acompanhamento_grid.columns = 1 if effective_content_width < 1180.0 else 2
-	perguntas_actions.columns = 1 if effective_content_width < 760.0 else (2 if effective_content_width < 1180.0 else 4)
-	perguntas_filters_grid.columns = 1 if effective_content_width < 900.0 else 3
-	get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaFormCard/IaFormMargin/IaFormGrid").columns = 1 if effective_content_width < 980.0 else 2
-	ia_actions_grid.columns = 1 if effective_content_width < 900.0 else (2 if effective_content_width < 1280.0 else 4)
-	header_actions.alignment = BoxContainer.ALIGNMENT_BEGIN if compact_content else BoxContainer.ALIGNMENT_END
-	header_actions.add_theme_constant_override("separation", 8 if compact_content else 12)
-	seletor_salas.custom_minimum_size = Vector2(180.0 if compact_content else 250.0, 44.0)
-	botao_atualizar_salas_header.custom_minimum_size = Vector2(140.0 if compact_content else 150.0, 44.0)
-	botao_sair.custom_minimum_size = Vector2(140.0 if compact_content else 160.0, 44.0)
-	header.custom_minimum_size.y = 116.0 + roundf(36.0 * (font_scale - 1.0))
-	current_room_badge.visible = not web and effective_content_width >= 760.0
-	sidebar.size.x = 278.0 if sidebar_expanded else 94.0
+	acoes_sala.columns = 1 if effective_content_width < 640.0 else 3
+	acompanhamento_grid.columns = 1 if effective_content_width < 900.0 else 2
+	perguntas_actions.columns = 1 if effective_content_width < 420.0 else (2 if effective_content_width < 760.0 else 4)
+	perguntas_filters_grid.columns = 1 if effective_content_width < 760.0 else 3
+	ia_form_grid.columns = 1 if effective_content_width < 760.0 else 2
+	ia_actions_grid.columns = 1 if effective_content_width < 560.0 else (2 if effective_content_width < 1100.0 else 4)
+
+	# Cartao do codigo: lado a lado no desktop, empilhado no celular.
+	for parts in room_code_cards:
+		(parts["layout"] as BoxContainer).vertical = effective_content_width < 640.0
+		var code_size := 40 if phone_layout else (52 if effective_content_width < 1100.0 else 64)
+		var code_label := parts["code"] as Label
+		code_label.set_meta(&"accessibility_base_font_size", code_size)
+		code_label.add_theme_font_size_override("font_size", roundi(code_size * SettingsManager.font_scale))
+		for button in [parts["project"], parts["copy"]]:
+			(button as Button).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sidebar.custom_minimum_size.x = SIDEBAR_WIDTH
 	_configure_action_groups()
 
 func _configure_action_groups() -> void:
@@ -561,7 +967,7 @@ func _configure_action_grid(grid: GridContainer, buttons: Array) -> void:
 		# Variantes de cena podem omitir uma acao sem quebrar as demais.
 		if button == null:
 			continue
-		button.custom_minimum_size.x = 160.0
+		button.custom_minimum_size.x = 0.0
 		button.custom_minimum_size.y = maxf(button.custom_minimum_size.y, 48.0)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -573,63 +979,66 @@ func _on_font_scale_changed(_value: float) -> void:
 	call_deferred("_update_responsive_layout")
 
 func _on_sidebar_toggle_pressed() -> void:
-	sidebar_expanded = not sidebar_expanded
+	# A barra lateral agora tem largura fixa com rotulos; o botao antigo fica oculto.
 	_apply_sidebar_styles()
 	call_deferred("_update_responsive_layout")
 
 func _apply_sidebar_styles() -> void:
-	# Expansao controla largura, textos e estado ativo de toda a navegacao.
-	sidebar.custom_minimum_size.x = 278 if sidebar_expanded else 94
-	sidebar.size.x = sidebar.custom_minimum_size.x
-	sidebar_description.visible = sidebar_expanded
-	sidebar_brand_title.visible = sidebar_expanded
-	sidebar_brand_subtitle.visible = sidebar_expanded
-	sidebar_footer_title.visible = sidebar_expanded
-	sidebar_footer_subtitle.visible = sidebar_expanded
-
-	var buttons := {
-		VIEW_DASHBOARD: botao_dashboard,
-		VIEW_ROOM: botao_gerenciar_sala_menu,
-		VIEW_STUDENTS: botao_acompanhamento,
-		VIEW_BANK: botao_banco_perguntas,
-		VIEW_IMPORT: botao_importar_pagina,
-		VIEW_AI: botao_gerar_ia_pagina,
-	}
-
-	# Percorre cada pagina para aplicar visibilidade e destaque correspondente.
-	for view_name in buttons.keys():
-		var button: Button = buttons[view_name]
-		var label: Label = button.get_node("Layout/Label") as Label
-		var icon: TextureRect = button.get_node("Layout/Icon") as TextureRect
-		label.visible = sidebar_expanded
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_apply_sidebar_button_style(button, label, icon, view_name == current_view)
+	sidebar.custom_minimum_size.x = SIDEBAR_WIDTH
+	sidebar_brand_title.visible = true
+	sidebar_brand_subtitle.visible = true
+	sidebar_footer_title.visible = true
+	sidebar_footer_subtitle.visible = true
+	for item in NAV_ITEMS:
+		var view_name: String = item["view"]
+		var active := view_name == current_view
+		var button := sidebar_nav_buttons.get(view_name) as Button
+		if button != null:
+			var label := button.get_node_or_null("Layout/Label") as Label
+			var icon := button.get_node_or_null("Layout/Icon") as TextureRect
+			if label != null:
+				label.visible = true
+				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_apply_sidebar_button_style(button, label, icon, active)
+			if icon != null:
+				icon.texture = Icons.texture(item["icon"], 48, UITheme.INK if active else UITheme.TEXT_INVERSE)
+				icon.custom_minimum_size = Vector2(24, 24)
+				icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var tab := compact_nav_buttons.get(view_name) as Button
+		if tab != null:
+			UITheme.apply_button(tab, UITheme.BUTTON_TAB_ACTIVE if active else UITheme.BUTTON_TAB_INACTIVE, UITheme.TEXT_BODY - 2)
+			var scheme := UITheme._button_scheme(UITheme.BUTTON_TAB_ACTIVE if active else UITheme.BUTTON_TAB_INACTIVE)
+			Icons.set_button_icon(tab, str(tab.get_meta(&"nav_icon", "dot")), scheme.get("font", UITheme.INK), 20)
+			tab.set_pressed_no_signal(active)
+			# Abas ficam em uma linha (a faixa rola na horizontal); sem quebra por letra.
+			tab.autowrap_mode = TextServer.AUTOWRAP_OFF
+			tab.clip_text = false
 
 func _apply_sidebar_button_style(button: Button, label: Label, icon: TextureRect, active: bool) -> void:
-	var background := _tint_color(COLOR_SIDEBAR, 0.025)
-	var border := _tint_color(COLOR_SIDEBAR_BORDER, 0.04)
-	var text_color := COLOR_SIDEBAR_MUTED
-	var shadow_opacity := 0.02
-	# Item ativo troca a superficie escura pelo destaque amarelo.
+	# Item ativo: fundo amarelo + texto escuro (e marcador lateral), nao apenas mudanca de cor.
+	var background := UITheme.SUN if active else Color(UITheme.FOREST_LIGHT, 0.0)
+	var text_color := UITheme.INK if active else UITheme.TEXT_INVERSE
+	var normal := UITheme._make_surface_style(background, Color(0, 0, 0, 0), 0, UITheme.RADIUS_M, UITheme.SPACE_M, 10, Color(0, 0, 0, 0), 0)
+	normal.content_margin_left = UITheme.SPACE_M
+	normal.content_margin_right = UITheme.SPACE_M
 	if active:
-		background = COLOR_ACCENT
-		border = COLOR_ACCENT_DARK
-		text_color = COLOR_TEXT
-		shadow_opacity = 0.12
-
-	button.add_theme_stylebox_override("normal", _create_surface_style(background, border, 1, 18, 14, 12, shadow_opacity))
-	button.add_theme_stylebox_override("hover", _create_surface_style(_tint_color(background, 0.08), border, 1, 18, 14, 12, maxf(shadow_opacity, 0.05)))
-	button.add_theme_stylebox_override("pressed", _create_surface_style(_shade_color(background, 0.08), border, 1, 18, 14, 12, shadow_opacity))
-	button.add_theme_stylebox_override("focus", _create_surface_style(_tint_color(background, 0.04), border, 2, 18, 14, 12, maxf(shadow_opacity, 0.06)))
-	button.add_theme_stylebox_override("disabled", _create_surface_style(_tint_color(background, 0.18), _tint_color(border, 0.12), 1, 18, 14, 12, 0.0))
+		normal.border_color = UITheme.SUN_DARK
+		normal.border_width_left = 6
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = UITheme.SUN.lightened(0.1) if active else Color(UITheme.FOREST_LIGHT, 1.0)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", hover)
+	button.add_theme_stylebox_override("focus", UITheme.make_focus_style(UITheme.RADIUS_M))
+	button.add_theme_stylebox_override("disabled", normal)
 	button.add_theme_color_override("font_color", Color(0, 0, 0, 0))
 	button.add_theme_color_override("font_hover_color", Color(0, 0, 0, 0))
 	button.add_theme_color_override("font_pressed_color", Color(0, 0, 0, 0))
-	# Label opcional recebe fonte e cor calculada.
+	button.add_theme_color_override("font_focus_color", Color(0, 0, 0, 0))
 	if label != null:
-		UITheme.apply_font_only(label, 16)
+		UITheme.apply_font_only(label, UITheme.TEXT_BODY - 2)
 		label.add_theme_color_override("font_color", text_color)
-	# Icone opcional permanece branco para contraste nos dois estados.
 	if icon != null:
 		icon.modulate = Color.WHITE
 
@@ -646,33 +1055,40 @@ func _set_current_view(view_name: String) -> void:
 	importar_page.visible = view_name == VIEW_IMPORT
 	ia_page.visible = view_name == VIEW_AI
 	content_scroll.scroll_vertical = 0
+	# No celular/tablet o menu fecha ao escolher a pagina.
+	if compact_menu_panel != null:
+		compact_menu_panel.visible = false
 	_apply_sidebar_styles()
+	_refresh_compact_menu_button()
 	_refresh_header_context()
 
 func _refresh_header_context() -> void:
 	# Cabecalho combina metadados da pagina com a sala ativa da sessao.
 	var page_info: Dictionary = PAGE_META.get(current_view, PAGE_META[VIEW_DASHBOARD])
-	page_title.text = str(page_info.get("title", "Painel do Professor"))
+	page_title.text = str(page_info.get("title", "Painel do professor"))
 	page_subtitle.text = str(page_info.get("subtitle", ""))
 
-	# Sala ativa atualiza badge, pagina de gerenciamento e rodape lateral.
-	if ProfessorSession.has_current_room():
-		var room_name := ProfessorSession.current_room_name.strip_edges()
-		var room_code := ProfessorSession.current_room_code.strip_edges().to_upper()
+	var has_room := ProfessorSession.has_current_room()
+	var room_name := ProfessorSession.current_room_name.strip_edges()
+	var room_code := ProfessorSession.current_room_code.strip_edges().to_upper()
+	if has_room:
 		current_room_label.text = "%s (%s)" % [room_name if not room_name.is_empty() else "Sala ativa", room_code if not room_code.is_empty() else "--"]
-		sala_atual_info.text = "Sala ativa: %s" % (room_name if not room_name.is_empty() else "Sem nome")
-		sala_codigo_info.text = "Codigo: %s" % (room_code if not room_code.is_empty() else "--")
-		resumo_gerenciar_sala.text = "Sala atual selecionada: %s. As acoes desta pagina afetam o contexto usado nas outras telas." % (room_name if not room_name.is_empty() else "selecionada")
-		sidebar_footer_subtitle.text = "Trabalhando na sala %s." % (room_name if not room_name.is_empty() else "selecionada")
-		_apply_badge_panel(current_room_badge, _tint_color(COLOR_ACCENT, 0.88), COLOR_ACCENT)
-	# Sem sala, exibe instrucoes neutras e remove o destaque de contexto.
+		sala_atual_info.text = "Sala escolhida: %s" % (room_name if not room_name.is_empty() else "sem nome")
+		sala_codigo_info.text = "Código: %s" % (room_code if not room_code.is_empty() else "--")
+		resumo_gerenciar_sala.text = "As outras páginas do painel usam a sala escolhida no topo."
+		sidebar_footer_subtitle.text = "Sala: %s" % (room_name if not room_name.is_empty() else room_code)
 	else:
-		current_room_label.text = "Sem sala ativa"
-		sala_atual_info.text = "Sala ativa: nenhuma"
-		sala_codigo_info.text = "Codigo: --"
-		resumo_gerenciar_sala.text = "Crie uma nova sala ou selecione uma turma existente para sincronizar o restante do painel."
-		sidebar_footer_subtitle.text = "Selecione uma turma no topo para sincronizar o painel."
-		_apply_badge_panel(current_room_badge, _tint_color(COLOR_BORDER, 0.50), COLOR_BORDER)
+		current_room_label.text = "Sem sala"
+		sala_atual_info.text = "Nenhuma sala escolhida."
+		sala_codigo_info.text = "Código: --"
+		resumo_gerenciar_sala.text = "Crie uma sala abaixo ou escolha uma no topo da página."
+		sidebar_footer_subtitle.text = "Nenhuma sala escolhida"
+
+	for parts in room_code_cards:
+		(parts["code"] as Label).text = room_code if has_room and not room_code.is_empty() else "------"
+		(parts["name"] as Label).text = (room_name if not room_name.is_empty() else "Sala sem nome") + " · os alunos digitam este código ao entrar." if has_room else "Crie ou escolha uma sala para ver o código."
+		(parts["project"] as Button).disabled = not has_room
+		(parts["copy"] as Button).disabled = not has_room
 
 func _show_status(message: String, color_value: Color) -> void:
 	status_label.text = message
@@ -744,7 +1160,7 @@ func _ensure_import_dialog() -> void:
 		report_download_dialog.access = FileDialog.ACCESS_FILESYSTEM
 		report_download_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 		report_download_dialog.use_native_dialog = true
-		report_download_dialog.title = "Salvar relatorio"
+		report_download_dialog.title = "Salvar relatório"
 		add_child(report_download_dialog)
 	if not report_download_dialog.file_selected.is_connected(_on_report_download_file_selected):
 		report_download_dialog.file_selected.connect(_on_report_download_file_selected)
@@ -769,7 +1185,7 @@ func _fetch_rooms(refresh_dashboard_after_load: bool) -> void:
 		_refresh_header_context()
 		_render_empty_dashboard()
 		_render_students([])
-		_show_status(response.get("error", "Nao foi possivel carregar as salas."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível carregar as salas."), STATUS_ERROR)
 		return
 
 	salas = _extract_dictionary_array(response.get("data", []))
@@ -828,7 +1244,7 @@ func _populate_question_room_selector(selector: OptionButton, preferred_room_id:
 	selector.clear()
 	# Sem salas, desabilita o destino para impedir importacao/geracao solta.
 	if salas.is_empty():
-		selector.add_item("Nenhuma sala disponivel")
+		selector.add_item("Nenhuma sala disponível")
 		selector.set_item_metadata(0, 0)
 		selector.disabled = true
 		return
@@ -913,7 +1329,7 @@ func _on_botao_criar_sala_pressed() -> void:
 
 	# Falha mantem o formulario e exibe a mensagem do backend.
 	if not response.get("ok", false):
-		_show_status(response.get("error", "Nao foi possivel criar a sala."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível criar a sala."), STATUS_ERROR)
 		return
 
 	input_nome_sala.text = ""
@@ -949,7 +1365,7 @@ func _on_confirmacao_apagar_sala_confirmed() -> void:
 
 	# Falha preserva a sala e seus dados na interface.
 	if not response.get("ok", false):
-		_show_status(response.get("error", "Nao foi possivel apagar a sala."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível apagar a sala."), STATUS_ERROR)
 		return
 
 	ProfessorSession.set_current_room({})
@@ -1005,7 +1421,8 @@ func _refresh_dashboard(interactive: bool = true) -> void:
 		if interactive:
 			_render_empty_dashboard()
 			_render_students([])
-			_show_status(dashboard_response.get("error", "Nao foi possivel carregar o dashboard."), STATUS_ERROR)
+			_show_status(dashboard_response.get("error", "Não foi possível carregar o dashboard."), STATUS_ERROR)
+		_set_live_status("Sem conexão com o servidor. Tentando de novo em 5 segundos.", STATUS_WARNING)
 		return
 
 	dashboard_payload = dashboard_response.get("data", {})
@@ -1020,29 +1437,30 @@ func _refresh_dashboard(interactive: bool = true) -> void:
 		if interactive:
 			respostas_sala.clear()
 			alunos_sala.clear()
-			_show_status(answers_response.get("error", "Nao foi possivel carregar as respostas da sala."), STATUS_WARNING)
+			_show_status(answers_response.get("error", "Não foi possível carregar as respostas da sala."), STATUS_WARNING)
 
 	_render_dashboard_data(dashboard_payload)
 	_render_students(_build_student_models(respostas_sala, alunos_sala))
+	_mark_live_update()
 	# Confirma atualizacao somente quando solicitada pelo professor.
 	if interactive:
-		_show_status("Dashboard atualizado.", STATUS_OK)
+		_show_status("Dados da sala atualizados.", STATUS_OK)
 
 func _render_empty_dashboard() -> void:
 	dashboard_payload.clear()
-	dashboard_hero_title.text = "Visao geral da sala"
-	dashboard_hero_description.text = "Selecione uma sala para visualizar indicadores, atividades recentes e o andamento da turma. Se precisar criar ou apagar salas, use a pagina Gerenciar Sala."
+	dashboard_hero_title.text = "Visão geral da sala"
+	dashboard_hero_description.text = "Escolha uma sala no topo para ver os números da turma."
 	_render_metric_cards([
 		{"title": "Total de alunos", "value": "0", "subtitle": "Aguardando respostas vinculadas a uma sala.", "accent": COLOR_ACCENT, "icon": "A"},
-		{"title": "Perguntas cadastradas", "value": str(banco_perguntas.size()), "subtitle": "Banco oficial disponivel para a turma.", "accent": STATUS_INFO, "icon": "P"},
-		{"title": "Media de acertos", "value": "0%", "subtitle": "Sem historico suficiente para calcular.", "accent": STATUS_OK, "icon": "M"},
-		{"title": "Pontuacao da turma", "value": "0", "subtitle": "Saldo de acertos e descontos por erros.", "accent": COLOR_ACCENT, "icon": "S"},
+		{"title": "Perguntas cadastradas", "value": str(banco_perguntas.size()), "subtitle": "Banco oficial disponível para a turma.", "accent": STATUS_INFO, "icon": "P"},
+		{"title": "Média de acertos", "value": "0%", "subtitle": "Sem histórico suficiente para calcular.", "accent": STATUS_OK, "icon": "M"},
+		{"title": "Pontuação da turma", "value": "0", "subtitle": "Saldo de acertos e descontos por erros.", "accent": COLOR_ACCENT, "icon": "S"},
 		{"title": "Respostas realizadas", "value": "0", "subtitle": "Nenhuma atividade concluida ainda.", "accent": STATUS_WARNING, "icon": "R"},
 		{"title": "Alunos em andamento", "value": "0", "subtitle": "Aguardando inicio das partidas.", "accent": COLOR_ACCENT, "icon": "E"},
 		{"title": "Alunos finalizados", "value": "0", "subtitle": "Nenhum encerramento oficial registrado.", "accent": STATUS_OK, "icon": "F"},
 	])
-	_render_group_summary_list(lista_materias_dashboard, [], "materia", "Nenhum dado por materia disponivel ainda.")
-	_render_group_summary_list(lista_dificuldades_dashboard, [], "dificuldade", "Nenhum dado por dificuldade disponivel ainda.")
+	_render_group_summary_list(lista_materias_dashboard, [], "materia", "Nenhum dado por matéria disponível ainda.")
+	_render_group_summary_list(lista_dificuldades_dashboard, [], "dificuldade", "Nenhum dado por dificuldade disponível ainda.")
 	_render_recent_activity([])
 	_render_teacher_ranking([])
 	_refresh_header_context()
@@ -1057,26 +1475,26 @@ func _render_dashboard_data(payload: Dictionary) -> void:
 	var pontuacao_total: int = int(indicadores.get("pontuacaoTotalTurma", 0))
 	var room_name := ProfessorSession.current_room_name.strip_edges()
 
-	dashboard_hero_title.text = "Visao geral da sala %s" % (room_name if not room_name.is_empty() else "selecionada")
+	dashboard_hero_title.text = "Visão geral da sala %s" % (room_name if not room_name.is_empty() else "selecionada")
 	# Sala sem atividade recebe texto de orientacao inicial.
 	if total_respostas <= 0:
-		dashboard_hero_description.text = "A estrutura da sala ja esta pronta. Assim que a turma responder perguntas, este dashboard mostrara medias, distribuicoes e atividade recente."
+		dashboard_hero_description.text = "A estrutura da sala já está pronta. Assim que a turma responder perguntas, este painel mostra médias e as últimas respostas."
 	# Sala ativa resume participacao e numero de respostas.
 	else:
-		dashboard_hero_description.text = "%d alunos ja registraram %d respostas. Use os cards abaixo para identificar oportunidades de reforco e acompanhar a participacao da turma." % [total_alunos, total_respostas]
+		dashboard_hero_description.text = "%s já registr%s %d respostas." % [_count_label(total_alunos, "aluno", "alunos"), "ou" if total_alunos == 1 else "aram", total_respostas]
 
 	_render_metric_cards([
 		{"title": "Total de alunos", "value": str(total_alunos), "subtitle": "Participantes com respostas registradas na sala.", "accent": COLOR_ACCENT, "icon": "A"},
-		{"title": "Perguntas cadastradas", "value": str(banco_perguntas.size()), "subtitle": "Itens disponiveis hoje no banco oficial.", "accent": STATUS_INFO, "icon": "P"},
-		{"title": "Media de acertos", "value": "%d%%" % int(indicadores.get("percentualAcertoTurma", 0)), "subtitle": "%d acertos e %d erros no agregado." % [int(indicadores.get("quantidadeAcertos", 0)), int(indicadores.get("quantidadeErros", 0))], "accent": STATUS_OK, "icon": "M"},
-		{"title": "Pontuacao da turma", "value": str(pontuacao_total), "subtitle": "Total liquido apos os descontos por respostas incorretas.", "accent": STATUS_ERROR if pontuacao_total < 0 else COLOR_ACCENT, "icon": "S"},
-		{"title": "Respostas realizadas", "value": str(total_respostas), "subtitle": "Historico usado para acompanhar a sala.", "accent": STATUS_WARNING, "icon": "R"},
-		{"title": "Alunos em andamento", "value": str(int(states.get(STUDENT_STATUS_JOGANDO, 0))), "subtitle": "Partidas com status jogando no backend.", "accent": COLOR_ACCENT, "icon": "E"},
-		{"title": "Alunos finalizados", "value": str(int(states.get(STUDENT_STATUS_FINALIZADO, 0))), "subtitle": "Somente encerramentos oficiais da partida.", "accent": STATUS_OK, "icon": "F"},
+		{"title": "Perguntas cadastradas", "value": str(banco_perguntas.size()), "subtitle": "Itens disponíveis hoje no banco oficial.", "accent": STATUS_INFO, "icon": "P"},
+		{"title": "Média de acertos", "value": "%d%%" % int(indicadores.get("percentualAcertoTurma", 0)), "subtitle": "%d acertos e %d erros no agregado." % [int(indicadores.get("quantidadeAcertos", 0)), int(indicadores.get("quantidadeErros", 0))], "accent": STATUS_OK, "icon": "M"},
+		{"title": "Pontuação da turma", "value": str(pontuacao_total), "subtitle": "Total líquido após os descontos por respostas incorretas.", "accent": STATUS_ERROR if pontuacao_total < 0 else COLOR_ACCENT, "icon": "S"},
+		{"title": "Respostas realizadas", "value": str(total_respostas), "subtitle": "Total de respostas registradas.", "accent": STATUS_WARNING, "icon": "R"},
+		{"title": "Alunos em andamento", "value": str(int(states.get(STUDENT_STATUS_JOGANDO, 0))), "subtitle": "Alunos jogando agora.", "accent": COLOR_ACCENT, "icon": "E"},
+		{"title": "Alunos finalizados", "value": str(int(states.get(STUDENT_STATUS_FINALIZADO, 0))), "subtitle": "Terminaram a jornada.", "accent": STATUS_OK, "icon": "F"},
 	])
 
-	_render_group_summary_list(lista_materias_dashboard, payload.get("desempenhoPorMateria", []), "materia", "Nenhum dado por materia disponivel ainda.")
-	_render_group_summary_list(lista_dificuldades_dashboard, payload.get("desempenhoPorDificuldade", []), "dificuldade", "Nenhum dado por dificuldade disponivel ainda.")
+	_render_group_summary_list(lista_materias_dashboard, payload.get("desempenhoPorMateria", []), "materia", "Nenhum dado por matéria disponível ainda.")
+	_render_group_summary_list(lista_dificuldades_dashboard, payload.get("desempenhoPorDificuldade", []), "dificuldade", "Nenhum dado por dificuldade disponível ainda.")
 	_render_recent_activity(respostas_sala)
 	_render_teacher_ranking(_extract_dictionary_array(payload.get("ranking", [])))
 	_refresh_header_context()
@@ -1095,17 +1513,21 @@ func _render_metric_cards(metrics: Array[Dictionary]) -> void:
 		var value_label: Label = card.get_node("Margin/VBox/ValueLabel") as Label
 		var subtitle_label: Label = card.get_node("Margin/VBox/SubtitleLabel") as Label
 
-		_apply_surface_panel(accent_badge, _tint_color(accent, 0.88), accent, 999, 0.0)
-		UITheme.apply_font_only(accent_label, 16)
-		accent_label.text = str(item.get("icon", "I"))
-		accent_label.add_theme_color_override("font_color", accent)
+		_apply_surface_panel(accent_badge, _tint_color(accent, 0.86), _tint_color(accent, 0.86), 999, 0.0)
+		accent_label.visible = false
+		var metric_icon := Icons.rect(str(METRIC_ICONS.get(str(item.get("icon", "I")), "dot")), 22, _shade_color(accent, 0.1))
+		accent_badge.add_child(metric_icon)
+		title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.apply_font_only(title_label, 16)
 		title_label.text = str(item.get("title", "Indicador"))
 		title_label.add_theme_color_override("font_color", COLOR_TEXT)
 		UITheme.apply_font_only(value_label, 32)
 		value_label.text = str(item.get("value", "0"))
-		value_label.add_theme_color_override("font_color", accent)
-		UITheme.apply_font_only(subtitle_label, 14)
+		value_label.add_theme_color_override("font_color", UITheme.INK)
+		subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		subtitle_label.visible = not phone_layout
+		UITheme.apply_body_font(subtitle_label, 15, COLOR_MUTED)
 		subtitle_label.text = str(item.get("subtitle", ""))
 		subtitle_label.add_theme_color_override("font_color", COLOR_MUTED)
 		metrics_grid.add_child(card)
@@ -1156,7 +1578,7 @@ func _render_recent_activity(respostas: Array[Dictionary]) -> void:
 	_clear_container(lista_atividades)
 	# Sem respostas exibe orientacao em vez de lista vazia.
 	if respostas.is_empty():
-		lista_atividades.add_child(_create_empty_state_panel("Sem atividades recentes", "As respostas mais recentes da sala aparecerao aqui assim que os alunos jogarem."))
+		lista_atividades.add_child(_create_empty_state_panel("Sem atividades recentes", "As respostas mais recentes da sala aparecerão aqui assim que os alunos jogarem."))
 		return
 
 	var limit: int = min(5, respostas.size())
@@ -1183,7 +1605,7 @@ func _render_recent_activity(respostas: Array[Dictionary]) -> void:
 		var pontos_resposta: int = int(resposta.get("pontuacaoGanha", 0))
 		var pontos_label := "+%d" % pontos_resposta if pontos_resposta >= 0 else str(pontos_resposta)
 		detail.text = "%s | %s | Pontos: %s | Fase %d | %s" % [
-			str(resposta.get("materia", "Sem materia")),
+			str(resposta.get("materia", "Sem matéria")),
 			str(resposta.get("dificuldade", "Sem dificuldade")),
 			pontos_label,
 			int(resposta.get("fase", 0)),
@@ -1216,14 +1638,14 @@ func _render_teacher_ranking(items: Array[Dictionary]) -> void:
 	if finalizados.is_empty():
 		ranking_final_summary.text = "Nenhum aluno possui encerramento oficial nesta sala."
 		var empty_label := Label.new()
-		empty_label.text = "O ranking sera preenchido quando as partidas forem finalizadas."
+		empty_label.text = "O ranking será preenchido quando as partidas forem finalizadas."
 		empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		UITheme.apply_font_only(empty_label, 14)
 		empty_label.add_theme_color_override("font_color", COLOR_MUTED)
 		ranking_final_list.add_child(empty_label)
 		return
 
-	ranking_final_summary.text = "%d alunos finalizados, ordenados pela pontuacao e pelo horario de termino em caso de empate." % finalizados.size()
+	ranking_final_summary.text = "%s, por pontuação (empate: quem terminou antes)." % _count_label(finalizados.size(), "aluno terminou", "alunos terminaram")
 	# Renderiza uma linha por colocacao recebida do backend.
 	for index in range(finalizados.size()):
 		ranking_final_list.add_child(_create_teacher_ranking_row(finalizados[index]))
@@ -1237,7 +1659,7 @@ func _create_teacher_ranking_row(item: Dictionary) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 12)
 
 	var position_label := Label.new()
-	position_label.custom_minimum_size = Vector2(52, 0)
+	position_label.custom_minimum_size = Vector2(44, 0)
 	position_label.text = "#%d" % int(item.get("posicao", 0))
 	UITheme.apply_font_only(position_label, 20)
 	position_label.add_theme_color_override("font_color", COLOR_ACCENT_DARK)
@@ -1254,20 +1676,21 @@ func _create_teacher_ranking_row(item: Dictionary) -> HBoxContainer:
 	name_label.add_theme_color_override("font_color", COLOR_TEXT)
 	identity.add_child(name_label)
 	var finished_label := Label.new()
-	finished_label.text = "Termino: %s" % _format_datetime(item.get("finalizadoEm", ""))
+	finished_label.text = "Término: %s" % _format_datetime(item.get("finalizadoEm", ""))
+	finished_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UITheme.apply_font_only(finished_label, 13)
 	finished_label.add_theme_color_override("font_color", COLOR_MUTED)
 	identity.add_child(finished_label)
 	row.add_child(identity)
 
 	var score_label := Label.new()
-	score_label.custom_minimum_size = Vector2(110, 0)
-	score_label.text = "%d pontos" % int(item.get("pontuacao", 0))
+	score_label.custom_minimum_size = Vector2(0, 0)
+	score_label.text = "%d pts" % int(item.get("pontuacao", 0))
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UITheme.apply_font_only(score_label, 16)
 	score_label.add_theme_color_override("font_color", COLOR_TEXT)
 	row.add_child(score_label)
-	row.add_child(_create_inline_badge("Finalizado", _tint_color(STATUS_OK, 0.90), STATUS_OK, _shade_color(STATUS_OK, 0.25)))
+	# A lista ja e so de quem terminou; o selo "Finalizado" repetia a informacao e estourava a largura no celular.
 	return row
 
 func _render_students(models: Array[Dictionary]) -> void:
@@ -1276,10 +1699,10 @@ func _render_students(models: Array[Dictionary]) -> void:
 	if models.is_empty():
 		resumo_acompanhamento.text = "Nenhum aluno apareceu no acompanhamento ainda."
 		resumo_acompanhamento.add_theme_color_override("font_color", COLOR_MUTED)
-		acompanhamento_grid.add_child(_create_empty_state_panel("Acompanhamento aguardando atividade", "Assim que a turma iniciar uma partida, esta pagina mostrara status, pontuacao, progresso e ultima atividade por aluno."))
+		acompanhamento_grid.add_child(_create_empty_state_panel("Acompanhamento aguardando atividade", "Assim que a turma iniciar uma partida, esta página mostrará status, pontuação, progresso e última atividade por aluno."))
 		return
 
-	resumo_acompanhamento.text = "%d alunos na sala. O status atual vem do backend e separa inicio, jogo em andamento e encerramento oficial." % models.size()
+	resumo_acompanhamento.text = "%s na sala. A lista atualiza sozinha a cada 5 segundos." % _count_label(models.size(), "aluno", "alunos")
 	resumo_acompanhamento.add_theme_color_override("font_color", COLOR_TEXT)
 	# Cada modelo consolidado vira um card individual de acompanhamento.
 	for item in models:
@@ -1324,13 +1747,13 @@ func _create_student_card(item: Dictionary) -> PanelContainer:
 	meta_row.add_theme_constant_override("h_separation", 8)
 	meta_row.add_theme_constant_override("v_separation", 8)
 	box.add_child(meta_row)
-	meta_row.add_child(_create_inline_badge("Pontuacao: %d" % int(item.get("pontuacao", 0)), _tint_color(COLOR_ACCENT, 0.90), COLOR_ACCENT))
+	meta_row.add_child(_create_inline_badge("Pontuação: %d" % int(item.get("pontuacao", 0)), _tint_color(COLOR_ACCENT, 0.90), COLOR_ACCENT))
 	meta_row.add_child(_create_inline_badge("Acertos: %d" % int(item.get("acertos", 0)), _tint_color(STATUS_OK, 0.90), STATUS_OK))
 	meta_row.add_child(_create_inline_badge("Incorretas: %d" % int(item.get("erros", 0)), _tint_color(STATUS_ERROR, 0.90), STATUS_ERROR))
 	meta_row.add_child(_create_inline_badge("Progresso: %s" % str(item.get("progressoLabel", "Casa 1/28")), _tint_color(STATUS_INFO, 0.90), STATUS_INFO))
 
 	var bottom := Label.new()
-	bottom.text = "Ultima atividade: %s | Aproveitamento: %d%%" % [
+	bottom.text = "Última atividade: %s | Aproveitamento: %d%%" % [
 		str(item.get("ultimaAtividade", "Sem registro")),
 		int(item.get("aproveitamento", 0)),
 	]
@@ -1340,7 +1763,7 @@ func _create_student_card(item: Dictionary) -> PanelContainer:
 	box.add_child(bottom)
 
 	var export_button := Button.new()
-	export_button.text = "Exportar relatorio em PDF"
+	export_button.text = "Exportar relatório em PDF"
 	export_button.custom_minimum_size.y = 42
 	export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	export_button.disabled = relatorio_exportando
@@ -1364,7 +1787,7 @@ func _on_exportar_csv_pressed() -> void:
 	botao_exportar_pdf_turma.disabled = not ProfessorSession.has_current_room()
 	botao_exportar_csv.disabled = not ProfessorSession.has_current_room()
 	if not response.get("ok", false):
-		_show_status(response.get("error", "Nao foi possivel exportar o CSV."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível exportar o CSV."), STATUS_ERROR)
 		return
 	_open_report_save_dialog(
 		response.get("data", PackedByteArray()),
@@ -1378,7 +1801,7 @@ func _on_exportar_pdf_turma_pressed() -> void:
 	relatorio_exportando = true
 	botao_exportar_pdf_turma.disabled = true
 	botao_exportar_csv.disabled = true
-	_show_status("Gerando o relatorio consolidado da turma...", STATUS_INFO)
+	_show_status("Gerando o relatório consolidado da turma...", STATUS_INFO)
 	var response: Dictionary = await ApiClient.download_class_report_pdf(
 		ProfessorSession.current_room_id,
 		ProfessorSession.professor_id
@@ -1387,7 +1810,7 @@ func _on_exportar_pdf_turma_pressed() -> void:
 	botao_exportar_pdf_turma.disabled = not ProfessorSession.has_current_room()
 	botao_exportar_csv.disabled = not ProfessorSession.has_current_room()
 	if not response.get("ok", false):
-		_show_status(response.get("error", "Nao foi possivel exportar o PDF da turma."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível exportar o PDF da turma."), STATUS_ERROR)
 		return
 	_open_report_save_dialog(
 		response.get("data", PackedByteArray()),
@@ -1400,13 +1823,13 @@ func _on_exportar_pdf_aluno_pressed(item: Dictionary, button: Button) -> void:
 		return
 	var jogador_id := int(item.get("jogadorId", 0))
 	if jogador_id <= 0:
-		_show_status("O aluno selecionado nao possui um identificador valido.", STATUS_ERROR)
+		_show_status("O aluno selecionado não possui um identificador válido.", STATUS_ERROR)
 		return
 	relatorio_exportando = true
 	button.disabled = true
 	botao_exportar_pdf_turma.disabled = true
 	botao_exportar_csv.disabled = true
-	_show_status("Gerando o relatorio profissional de %s..." % str(item.get("nome", "aluno")), STATUS_INFO)
+	_show_status("Gerando o relatório profissional de %s..." % str(item.get("nome", "aluno")), STATUS_INFO)
 	var response: Dictionary = await ApiClient.download_student_report_pdf(
 		ProfessorSession.current_room_id,
 		jogador_id,
@@ -1418,7 +1841,7 @@ func _on_exportar_pdf_aluno_pressed(item: Dictionary, button: Button) -> void:
 	botao_exportar_pdf_turma.disabled = not ProfessorSession.has_current_room()
 	botao_exportar_csv.disabled = not ProfessorSession.has_current_room()
 	if not response.get("ok", false):
-		_show_status(response.get("error", "Nao foi possivel exportar o PDF."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível exportar o PDF."), STATUS_ERROR)
 		return
 	_open_report_save_dialog(
 		response.get("data", PackedByteArray()),
@@ -1428,7 +1851,7 @@ func _on_exportar_pdf_aluno_pressed(item: Dictionary, button: Button) -> void:
 
 func _open_report_save_dialog(data: PackedByteArray, suggested_name: String, fallback_name: String) -> void:
 	if data.is_empty():
-		_show_status("O arquivo de relatorio recebido esta vazio.", STATUS_ERROR)
+		_show_status("O arquivo de relatório recebido está vazio.", STATUS_ERROR)
 		return
 	pending_report_data = data
 	pending_report_extension = fallback_name.get_extension()
@@ -1443,9 +1866,9 @@ func _open_report_save_dialog(data: PackedByteArray, suggested_name: String, fal
 	report_download_dialog.clear_filters()
 	report_download_dialog.add_filter("*.%s" % pending_report_extension, "Arquivo %s" % pending_report_extension.to_upper())
 	report_download_dialog.current_file = file_name
-	report_download_dialog.title = "Salvar relatorio %s" % pending_report_extension.to_upper()
+	report_download_dialog.title = "Salvar relatório %s" % pending_report_extension.to_upper()
 	report_download_dialog.popup_centered_ratio(0.72)
-	_show_status("Relatorio pronto. Escolha onde salvar o arquivo.", STATUS_OK)
+	_show_status("Relatório pronto. Escolha onde salvar o arquivo.", STATUS_OK)
 
 func _download_report_in_browser() -> void:
 	var mime_type := "application/pdf" if pending_report_extension == "pdf" else "text/csv;charset=utf-8"
@@ -1455,23 +1878,23 @@ func _download_report_in_browser() -> void:
 
 func _on_report_download_file_selected(path: String) -> void:
 	if pending_report_data.is_empty() or pending_report_extension.is_empty():
-		_show_status("Nao ha um relatorio pronto para salvar.", STATUS_ERROR)
+		_show_status("Não há um relatório pronto para salvar.", STATUS_ERROR)
 		return
 	var target_path := path
 	if target_path.get_extension().to_lower() != pending_report_extension:
 		target_path = "%s.%s" % [target_path, pending_report_extension]
 	var target_file := FileAccess.open(target_path, FileAccess.WRITE)
 	if target_file == null:
-		_show_status("Nao foi possivel salvar o relatorio no local escolhido.", STATUS_ERROR)
+		_show_status("Não foi possível salvar o relatório no local escolhido.", STATUS_ERROR)
 		return
 	target_file.store_buffer(pending_report_data)
 	var write_error := target_file.get_error()
 	target_file.close()
 	if write_error != OK:
-		_show_status("Falha ao concluir a gravacao do relatorio.", STATUS_ERROR)
+		_show_status("Falha ao concluir a gravação do relatório.", STATUS_ERROR)
 		return
 	_clear_pending_report()
-	_show_status("Relatorio salvo com sucesso em %s." % target_path.get_file(), STATUS_OK)
+	_show_status("Relatório salvo com sucesso em %s." % target_path.get_file(), STATUS_OK)
 
 func _clear_pending_report() -> void:
 	pending_report_data = PackedByteArray()
@@ -1628,10 +2051,12 @@ func _refresh_question_bank() -> void:
 	if not response.get("ok", false):
 		banco_perguntas.clear()
 		_render_question_bank()
-		_set_question_bank_feedback(response.get("error", "Nao foi possivel carregar o banco de perguntas."), STATUS_ERROR)
+		_set_question_bank_feedback(response.get("error", "Não foi possível carregar o banco de perguntas."), STATUS_ERROR)
 		return
 
 	banco_perguntas = _normalize_questions(response.get("data", []))
+	# Reavalia os botoes depois de carregar: antes, "Abrir/Fechar/Apagar todas" ficavam desativados.
+	_update_question_bank_controls_state()
 	_populate_question_filters()
 	_render_question_bank()
 	# Contagem de perguntas atualiza os cards vazios ou o dashboard ja carregado.
@@ -1687,7 +2112,7 @@ func _populate_question_filters() -> void:
 		if not dificuldade.is_empty():
 			dificuldades[dificuldade] = true
 
-	_populate_filter_option_button(filtro_materia_perguntas, "Todas as materias", materias.keys(), selected_materia)
+	_populate_filter_option_button(filtro_materia_perguntas, "Todas as matérias", materias.keys(), selected_materia)
 	_populate_filter_option_button(filtro_dificuldade_perguntas, "Todas as dificuldades", dificuldades.keys(), selected_dificuldade)
 
 func _populate_filter_option_button(option_button: OptionButton, default_label: String, values: Array, selected_value: String) -> void:
@@ -1763,16 +2188,16 @@ func _render_question_bank() -> void:
 	# Banco realmente vazio sugere importar ou gerar conteudo.
 	if banco_perguntas.is_empty():
 		_set_question_bank_feedback("Nenhuma pergunta salva no banco ainda.", COLOR_MUTED)
-		lista_banco_perguntas.add_child(_create_empty_state_panel("Banco vazio", "Importe uma planilha ou aprove perguntas geradas pela IA para comecar a montar seu banco oficial."))
+		lista_banco_perguntas.add_child(_create_empty_state_panel("Banco vazio", "Importe uma planilha ou aprove perguntas geradas pela IA para começar a montar seu banco oficial."))
 		return
 
 	# Banco com itens, mas sem correspondencia, indica filtros restritivos.
 	if entries.is_empty():
 		_set_question_bank_feedback("Nenhuma pergunta combina com os filtros aplicados.", STATUS_WARNING)
-		lista_banco_perguntas.add_child(_create_empty_state_panel("Sem resultados", "Tente limpar a busca ou ajustar os filtros de materia e dificuldade."))
+		lista_banco_perguntas.add_child(_create_empty_state_panel("Sem resultados", "Tente limpar a busca ou ajustar os filtros de matéria e dificuldade."))
 		return
 
-	_set_question_bank_feedback("%d perguntas visiveis para revisao." % entries.size(), COLOR_TEXT)
+	_set_question_bank_feedback("%d perguntas visíveis para revisão." % entries.size(), COLOR_TEXT)
 	# Cada resultado filtrado vira um card editavel.
 	for entry in entries:
 		lista_banco_perguntas.add_child(_create_bank_question_card(entry))
@@ -1794,13 +2219,19 @@ func _create_bank_question_card(entry: Dictionary) -> PanelContainer:
 	summary_label.text = _truncate_text(str(question.get("enunciado", "")), 180)
 	UITheme.apply_font_only(title_label, 18)
 	title_label.add_theme_color_override("font_color", COLOR_TEXT)
-	UITheme.apply_font_only(summary_label, 14)
-	summary_label.add_theme_color_override("font_color", COLOR_MUTED)
+	# Titulos e resumos quebram linha: perguntas longas nao alargam a tela do celular.
+	for text_label in [title_label, summary_label]:
+		text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		text_label.custom_minimum_size.x = 0
+	title_label.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toggle_button.custom_minimum_size.x = 0
+	UITheme.apply_body_font(summary_label, 15, COLOR_MUTED)
 
 	_clear_container(badge_row)
-	badge_row.add_child(_create_inline_badge("Materia: %s" % str(question.get("materia", "Sem materia")), _tint_color(STATUS_INFO, 0.90), STATUS_INFO))
+	badge_row.add_child(_create_inline_badge("Matéria: %s" % str(question.get("materia", "Sem matéria")), _tint_color(STATUS_INFO, 0.90), STATUS_INFO))
 	badge_row.add_child(_create_inline_badge("Dificuldade: %s" % str(question.get("dificuldade", "Facil")), _tint_color(STATUS_WARNING, 0.90), STATUS_WARNING))
-	badge_row.add_child(_create_inline_badge("Pontuacao: %d" % int(question.get("pontuacao", 100)), _tint_color(STATUS_OK, 0.90), STATUS_OK))
+	badge_row.add_child(_create_inline_badge("Pontuação: %d" % int(question.get("pontuacao", 100)), _tint_color(STATUS_OK, 0.90), STATUS_OK))
 	# Badge de tempo aparece apenas quando existe limite configurado.
 	if int(question.get("tempoLimite", 0)) > 0:
 		badge_row.add_child(_create_inline_badge("Tempo: %ds" % int(question.get("tempoLimite", 0)), _tint_color(COLOR_ACCENT, 0.90), COLOR_ACCENT))
@@ -1826,16 +2257,18 @@ func _create_bank_question_card(entry: Dictionary) -> PanelContainer:
 
 	_clear_container(action_row)
 	var save_button := Button.new()
-	save_button.text = "Salvar Alteracoes"
+	save_button.text = "Salvar alterações"
 	save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_palette(save_button, STATUS_OK, _shade_color(STATUS_OK, 0.22))
+	UITheme.apply_button(save_button, UITheme.BUTTON_SECONDARY, 16)
+	Icons.set_button_icon(save_button, "check", UITheme.TEXT_INVERSE, 20)
 	save_button.pressed.connect(_on_bank_question_save_pressed.bind(index))
 	action_row.add_child(save_button)
 
 	var delete_button := Button.new()
-	delete_button.text = "Eliminar"
+	delete_button.text = "Apagar pergunta"
 	delete_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_palette(delete_button, STATUS_ERROR, _shade_color(STATUS_ERROR, 0.22))
+	UITheme.apply_button(delete_button, UITheme.BUTTON_DANGER, 16)
+	Icons.set_button_icon(delete_button, "trash", UITheme.TEXT_INVERSE, 20)
 	delete_button.pressed.connect(_on_bank_question_delete_pressed.bind(index))
 	action_row.add_child(delete_button)
 
@@ -1872,8 +2305,9 @@ func _on_botao_recolher_todas_pressed() -> void:
 func _set_question_card_expanded(detail_container: VBoxContainer, action_row: HBoxContainer, toggle_button: Button, expanded: bool) -> void:
 	detail_container.visible = expanded
 	action_row.visible = expanded
-	toggle_button.text = "Recolher" if expanded else "Expandir"
-	_apply_button_palette(toggle_button, COLOR_SURFACE, COLOR_BORDER, COLOR_TEXT)
+	toggle_button.text = "Fechar" if expanded else "Editar"
+	UITheme.apply_button(toggle_button, UITheme.BUTTON_SURFACE, 16)
+	Icons.set_button_icon(toggle_button, "close" if expanded else "edit", UITheme.INK, 20)
 
 # Atualiza no modelo local um campo de texto simples editado no card da pergunta.
 func _on_bank_question_text_changed(new_text: String, index: int, field_name: String) -> void:
@@ -1917,7 +2351,7 @@ func _on_bank_question_save_pressed(index: int) -> void:
 
 	carregando_banco_perguntas = true
 	_update_question_bank_controls_state()
-	_set_question_bank_feedback("Salvando alteracoes de %s..." % _question_title(question), STATUS_INFO)
+	_set_question_bank_feedback("Salvando alterações de %s..." % _question_title(question), STATUS_INFO)
 	var sala_id := ProfessorSession.current_room_id if ProfessorSession.has_current_room() else 0
 	# Exige uma sala ativa porque toda pergunta deve permanecer isolada em seu banco de origem.
 	if sala_id <= 0:
@@ -1931,7 +2365,7 @@ func _on_bank_question_save_pressed(index: int) -> void:
 
 	# Mantem a edicao na tela e apresenta o erro quando o backend rejeita a atualizacao.
 	if not response.get("ok", false):
-		_set_question_bank_feedback(response.get("error", "Nao foi possivel salvar a pergunta."), STATUS_ERROR)
+		_set_question_bank_feedback(response.get("error", "Não foi possível salvar a pergunta."), STATUS_ERROR)
 		return
 
 	_set_question_bank_feedback("%s atualizada com sucesso." % _question_title(question), STATUS_OK)
@@ -1954,7 +2388,7 @@ func _on_bank_question_delete_pressed(index: int) -> void:
 	pergunta_exclusao_todas = false
 	confirmacao_apagar_perguntas.title = "Eliminar pergunta"
 	confirmacao_apagar_perguntas.ok_button_text = "Eliminar pergunta"
-	confirmacao_apagar_perguntas.dialog_text = "Tem certeza que deseja eliminar '%s' da sala %s (%s)?\n\nA pergunta deixara de aparecer no banco e no jogo. Salas, alunos, ranking e historico de respostas serao preservados." % [
+	confirmacao_apagar_perguntas.dialog_text = "Tem certeza que deseja eliminar '%s' da sala %s (%s)?\n\nA pergunta deixará de aparecer no banco e no jogo. Salas, alunos, ranking e histórico de respostas serão preservados." % [
 		_question_title(question),
 		ProfessorSession.current_room_name,
 		ProfessorSession.current_room_code,
@@ -1972,7 +2406,7 @@ func _on_botao_eliminar_perguntas_pressed() -> void:
 	pergunta_exclusao_todas = true
 	confirmacao_apagar_perguntas.title = "Eliminar perguntas da sala"
 	confirmacao_apagar_perguntas.ok_button_text = "Eliminar %d perguntas" % banco_perguntas.size()
-	confirmacao_apagar_perguntas.dialog_text = "Tem certeza que deseja eliminar as %d perguntas ativas da sala %s (%s)?\n\nElas deixarao de aparecer no banco e no jogo. A sala, os alunos, o ranking e todo o historico de respostas serao preservados." % [
+	confirmacao_apagar_perguntas.dialog_text = "Tem certeza que deseja eliminar as %d perguntas ativas da sala %s (%s)?\n\nElas deixarão de aparecer no banco e no jogo. A sala, os alunos, o ranking e todo o histórico de respostas serão preservados." % [
 		banco_perguntas.size(),
 		ProfessorSession.current_room_name,
 		ProfessorSession.current_room_code,
@@ -2011,13 +2445,13 @@ func _eliminar_pergunta_confirmada() -> void:
 
 	# Mantem os dados locais quando a API nao confirma a exclusao.
 	if not response.get("ok", false):
-		_set_question_bank_feedback(response.get("error", "Nao foi possivel eliminar a pergunta."), STATUS_ERROR)
+		_set_question_bank_feedback(response.get("error", "Não foi possível eliminar a pergunta."), STATUS_ERROR)
 		return
 
 	expanded_bank_question_ids.erase(question_id)
 	await _refresh_question_bank()
 	await _refresh_dashboard()
-	_set_question_bank_feedback("Pergunta #%d eliminada. O historico foi preservado." % question_id, STATUS_OK)
+	_set_question_bank_feedback("Pergunta #%d eliminada. O histórico foi preservado." % question_id, STATUS_OK)
 
 # Exclui logicamente todas as perguntas ativas da sala confirmada e preserva seus registros historicos.
 func _eliminar_todas_perguntas_confirmadas() -> void:
@@ -2031,14 +2465,14 @@ func _eliminar_todas_perguntas_confirmadas() -> void:
 
 	# Mantem os dados locais quando a API nao confirma a exclusao em lote.
 	if not response.get("ok", false):
-		_set_question_bank_feedback(response.get("error", "Nao foi possivel eliminar as perguntas da sala."), STATUS_ERROR)
+		_set_question_bank_feedback(response.get("error", "Não foi possível eliminar as perguntas da sala."), STATUS_ERROR)
 		return
 
 	var total := int(response.get("data", {}).get("total", 0))
 	expanded_bank_question_ids.clear()
 	await _refresh_question_bank()
 	await _refresh_dashboard()
-	_set_question_bank_feedback("%d perguntas eliminadas da sala. O historico foi preservado." % total, STATUS_OK)
+	_set_question_bank_feedback("%d perguntas eliminadas da sala. O histórico foi preservado." % total, STATUS_OK)
 
 # Confirma se um indice ainda aponta para uma pergunta do banco carregado.
 func _has_bank_question(index: int) -> bool:
@@ -2079,24 +2513,24 @@ func _validate_question_payload(question: Dictionary, display_index: int) -> Str
 		return "A pergunta %d precisa ter uma resposta correta entre A, B, C ou D." % display_index
 	# Exige valor positivo para que uma resposta correta possa contribuir para o ranking.
 	if int(question.get("pontuacao", 0)) <= 0:
-		return "A pergunta %d precisa ter pontuacao maior que zero." % display_index
+		return "A pergunta %d precisa ter pontuação maior que zero." % display_index
 	# Aceita zero como ausencia de cronometro, mas nunca um tempo negativo.
 	if int(question.get("tempoLimite", 0)) < 0:
-		return "A pergunta %d possui tempo limite invalido." % display_index
+		return "A pergunta %d possui tempo limite inválido." % display_index
 	return ""
 
 # Centraliza o bloqueio e os rotulos dos controles durante carregamento, importacao ou alteracoes no banco.
 func _update_question_bank_controls_state() -> void:
 	botao_atualizar_perguntas.disabled = carregando or carregando_banco_perguntas or importando_perguntas
-	botao_atualizar_perguntas.text = "Atualizando..." if carregando_banco_perguntas else "Atualizar Banco"
+	botao_atualizar_perguntas.text = "Atualizando..." if carregando_banco_perguntas else "Atualizar"
 	botao_expandir_todas.disabled = banco_perguntas.is_empty()
 	botao_recolher_todas.disabled = banco_perguntas.is_empty()
 	botao_eliminar_perguntas.disabled = carregando or carregando_banco_perguntas or banco_perguntas.is_empty() or not ProfessorSession.has_current_room()
 	botao_baixar_modelo.disabled = carregando or importando_perguntas
 	import_room_selector.disabled = carregando or carregando_banco_perguntas or importando_perguntas or salas.is_empty()
 	botao_importar.disabled = carregando or carregando_banco_perguntas or importando_perguntas or salas.is_empty()
-	botao_baixar_modelo.text = "Preparando..." if carregando or importando_perguntas else "Baixar Modelo"
-	botao_importar.text = "Importando..." if importando_perguntas else "Selecionar Planilha"
+	botao_baixar_modelo.text = "Preparando..." if carregando or importando_perguntas else "Baixar modelo"
+	botao_importar.text = "Importando..." if importando_perguntas else "Escolher planilha"
 
 # Mostra quantas perguntas passam pelos filtros em relacao ao total carregado da sala.
 func _update_question_count_badge() -> void:
@@ -2170,8 +2604,8 @@ func _on_template_download_file_selected(path: String) -> void:
 	var target_file := FileAccess.open(target_path, FileAccess.WRITE)
 	# Informa falha de permissao ou caminho sem tentar escrever em um arquivo inexistente.
 	if target_file == null:
-		_set_import_feedback("Nao foi possivel salvar o modelo no local escolhido.", STATUS_ERROR)
-		_show_status("Nao foi possivel salvar o modelo no local escolhido.", STATUS_ERROR)
+		_set_import_feedback("Não foi possível salvar o modelo no local escolhido.", STATUS_ERROR)
+		_show_status("Não foi possível salvar o modelo no local escolhido.", STATUS_ERROR)
 		return
 
 	target_file.store_string(TEMPLATE_SPREADSHEET_CONTENT)
@@ -2179,7 +2613,7 @@ func _on_template_download_file_selected(path: String) -> void:
 	target_file.close()
 	# Trata erros ocorridos durante a gravacao mesmo quando o arquivo foi aberto corretamente.
 	if write_error != OK:
-		_set_import_feedback("Nao foi possivel concluir a gravacao do modelo.", STATUS_ERROR)
+		_set_import_feedback("Não foi possível concluir a gravação do modelo.", STATUS_ERROR)
 		_show_status("Falha ao gravar o modelo de planilha.", STATUS_ERROR)
 		return
 
@@ -2196,7 +2630,7 @@ func _import_spreadsheet(path: String, browser_content := PackedByteArray()) -> 
 		return
 	# Revalida a sala capturada antes de abrir o seletor para evitar destino obsoleto ou inexistente.
 	if importacao_sala_id <= 0:
-		_set_import_feedback("A sala de destino da importacao nao e valida.", STATUS_ERROR)
+		_set_import_feedback("A sala de destino da importação não é válida.", STATUS_ERROR)
 		return
 
 	importando_perguntas = true
@@ -2215,8 +2649,8 @@ func _import_spreadsheet(path: String, browser_content := PackedByteArray()) -> 
 
 	# Exibe a mensagem do backend e preserva a lista atual quando a importacao falha.
 	if not response.get("ok", false):
-		_set_import_feedback(response.get("error", "Nao foi possivel importar a planilha."), STATUS_ERROR)
-		_show_status(response.get("error", "Nao foi possivel importar a planilha."), STATUS_ERROR)
+		_set_import_feedback(response.get("error", "Não foi possível importar a planilha."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível importar a planilha."), STATUS_ERROR)
 		return
 
 	var payload: Dictionary = response.get("data", {})
@@ -2260,11 +2694,11 @@ func _on_botao_gerar_ia_pressed() -> void:
 		return
 	# A materia e obrigatoria para classificar e filtrar as perguntas geradas.
 	if materia.is_empty():
-		_show_ia_validation_error("Informe uma materia para gerar perguntas.", ia_materia_input)
+		_show_ia_validation_error("Informe uma matéria para gerar perguntas.", ia_materia_input)
 		return
 	# A dificuldade precisa corresponder a uma opcao conhecida pela interface e pela API.
 	if dificuldade.is_empty():
-		_show_ia_validation_error("Selecione uma dificuldade para a geracao.", ia_dificuldade_select)
+		_show_ia_validation_error("Selecione uma dificuldade para a geração.", ia_dificuldade_select)
 		return
 	# A API so deve ser acionada quando existe ao menos uma pergunta a gerar.
 	if quantidade <= 0:
@@ -2272,11 +2706,11 @@ func _on_botao_gerar_ia_pressed() -> void:
 		return
 	# Perguntas aprovadas precisam oferecer pontuacao positiva aos alunos.
 	if pontuacao <= 0:
-		_show_ia_validation_error("A pontuacao por pergunta deve ser maior que zero.", ia_pontuacao_input)
+		_show_ia_validation_error("A pontuação por pergunta deve ser maior que zero.", ia_pontuacao_input)
 		return
 	# Zero representa pergunta sem limite; valores negativos sao invalidos.
 	if tempo_limite < 0:
-		_show_ia_validation_error("O tempo de resposta nao pode ser negativo.", ia_tempo_input)
+		_show_ia_validation_error("O tempo de resposta não pode ser negativo.", ia_tempo_input)
 		return
 
 	ia_processando = true
@@ -2290,8 +2724,8 @@ func _on_botao_gerar_ia_pressed() -> void:
 
 	# Mantem a area de revisao intacta e apresenta a falha quando a IA ou a API nao responde corretamente.
 	if not response.get("ok", false):
-		_show_ia_feedback(response.get("error", "Nao foi possivel gerar perguntas com IA."), STATUS_ERROR)
-		_show_status(response.get("error", "Nao foi possivel gerar perguntas com IA."), STATUS_ERROR)
+		_show_ia_feedback(response.get("error", "Não foi possível gerar perguntas com IA."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível gerar perguntas com IA."), STATUS_ERROR)
 		return
 
 	var payload: Dictionary = response.get("data", {})
@@ -2299,7 +2733,7 @@ func _on_botao_gerar_ia_pressed() -> void:
 	perguntas_geradas_sala_id = sala_id
 	expanded_generated_question_ids.clear()
 	_render_generated_questions()
-	_show_ia_feedback("%d perguntas foram geradas e estao prontas para revisao." % perguntas_geradas.size(), STATUS_OK)
+	_show_ia_feedback("%d perguntas foram geradas e estão prontas para revisão." % perguntas_geradas.size(), STATUS_OK)
 	_show_status("Perguntas geradas com IA. Revise, aprove ou rejeite cada item.", STATUS_OK)
 
 # Converte a resposta variavel da API em uma lista segura e padronizada para a etapa de auditoria.
@@ -2335,7 +2769,7 @@ func _render_generated_questions() -> void:
 	_clear_container(ia_lista)
 	# Explica o proximo passo quando ainda nao existe conteudo gerado para auditar.
 	if perguntas_geradas.is_empty():
-		ia_lista.add_child(_create_empty_state_panel("Nenhuma previa gerada", "Depois de preencher o formulario e gerar perguntas, elas aparecerao aqui em cards expansivos para revisao."))
+		ia_lista.add_child(_create_empty_state_panel("Nenhuma prévia gerada", "Depois de preencher o formulário e gerar perguntas, elas aparecerão aqui em cards expansivos para revisão."))
 		_update_ia_summary()
 		return
 
@@ -2361,14 +2795,20 @@ func _create_generated_question_card(index: int, question: Dictionary) -> PanelC
 	summary_label.text = _truncate_text(str(question.get("enunciado", "")), 180)
 	UITheme.apply_font_only(title_label, 18)
 	title_label.add_theme_color_override("font_color", COLOR_TEXT)
-	UITheme.apply_font_only(summary_label, 14)
-	summary_label.add_theme_color_override("font_color", COLOR_MUTED)
+	# Titulos e resumos quebram linha: perguntas longas nao alargam a tela do celular.
+	for text_label in [title_label, summary_label]:
+		text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		text_label.custom_minimum_size.x = 0
+	title_label.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toggle_button.custom_minimum_size.x = 0
+	UITheme.apply_body_font(summary_label, 15, COLOR_MUTED)
 
 	_clear_container(badge_row)
 	badge_row.add_child(_create_inline_badge("Status: %s" % _get_ia_status_label(status), _tint_color(_status_color(status), 0.90), _status_color(status), _shade_color(_status_color(status), 0.20)))
-	badge_row.add_child(_create_inline_badge("Materia: %s" % str(question.get("materia", "Sem materia")), _tint_color(STATUS_INFO, 0.90), STATUS_INFO))
+	badge_row.add_child(_create_inline_badge("Matéria: %s" % str(question.get("materia", "Sem matéria")), _tint_color(STATUS_INFO, 0.90), STATUS_INFO))
 	badge_row.add_child(_create_inline_badge("Dificuldade: %s" % str(question.get("dificuldade", "Facil")), _tint_color(STATUS_WARNING, 0.90), STATUS_WARNING))
-	badge_row.add_child(_create_inline_badge("Pontuacao: %d" % int(question.get("pontuacao", 100)), _tint_color(STATUS_OK, 0.90), STATUS_OK))
+	badge_row.add_child(_create_inline_badge("Pontuação: %d" % int(question.get("pontuacao", 100)), _tint_color(STATUS_OK, 0.90), STATUS_OK))
 
 	_clear_container(detail_container)
 	detail_container.add_child(_create_labeled_line_edit("Titulo", str(question.get("titulo", "")), _on_generated_question_text_changed.bind(index, "titulo")))
@@ -2393,28 +2833,47 @@ func _create_generated_question_card(index: int, question: Dictionary) -> PanelC
 	var botao_pendente := Button.new()
 	botao_pendente.text = "Pendente"
 	botao_pendente.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_palette(botao_pendente, _button_bg_for_status(IA_STATUS_PENDING, status), _status_color(IA_STATUS_PENDING), _button_text_for_status(IA_STATUS_PENDING, status))
+	_style_review_button(botao_pendente, IA_STATUS_PENDING, status, "dot")
 	botao_pendente.pressed.connect(_on_generated_question_status_changed.bind(index, IA_STATUS_PENDING))
 	action_row.add_child(botao_pendente)
 
 	var botao_aprovar := Button.new()
 	botao_aprovar.text = "Aprovar"
 	botao_aprovar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_palette(botao_aprovar, _button_bg_for_status(IA_STATUS_APPROVED, status), _status_color(IA_STATUS_APPROVED), _button_text_for_status(IA_STATUS_APPROVED, status))
+	_style_review_button(botao_aprovar, IA_STATUS_APPROVED, status, "check")
 	botao_aprovar.pressed.connect(_on_generated_question_status_changed.bind(index, IA_STATUS_APPROVED))
 	action_row.add_child(botao_aprovar)
 
 	var botao_rejeitar := Button.new()
 	botao_rejeitar.text = "Rejeitar"
 	botao_rejeitar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_apply_button_palette(botao_rejeitar, _button_bg_for_status(IA_STATUS_REJECTED, status), _status_color(IA_STATUS_REJECTED), _button_text_for_status(IA_STATUS_REJECTED, status))
+	_style_review_button(botao_rejeitar, IA_STATUS_REJECTED, status, "cross")
 	botao_rejeitar.pressed.connect(_on_generated_question_status_changed.bind(index, IA_STATUS_REJECTED))
 	action_row.add_child(botao_rejeitar)
 
 	var expanded := expanded_generated_question_ids.has(index)
 	_set_question_card_expanded(detail_container, action_row, toggle_button, expanded)
+	# Revisao rapida: aprovar/rejeitar fica sempre visivel, mesmo com o card fechado.
+	action_row.visible = true
 	toggle_button.pressed.connect(_on_generated_card_toggle_pressed.bind(index))
 	return card
+
+# Botao de status da revisao: o estado escolhido fica destacado e marcado com icone.
+func _style_review_button(button: Button, target_status: String, current_status: String, icon_name: String) -> void:
+	var active := target_status == current_status
+	var variant := UITheme.BUTTON_SURFACE
+	if active:
+		if target_status == IA_STATUS_REJECTED:
+			variant = UITheme.BUTTON_DANGER
+		elif target_status == IA_STATUS_APPROVED:
+			variant = UITheme.BUTTON_SECONDARY
+		else:
+			variant = UITheme.BUTTON_TAB_ACTIVE
+	UITheme.apply_button(button, variant, 16)
+	var scheme := UITheme._button_scheme(variant)
+	Icons.set_button_icon(button, icon_name, scheme.get("font", UITheme.INK), 20)
+	button.toggle_mode = true
+	button.set_pressed_no_signal(active)
 
 # Alterna a abertura de um card gerado e preserva o estado dos demais cards.
 func _on_generated_card_toggle_pressed(index: int) -> void:
@@ -2543,7 +3002,7 @@ func _on_botao_salvar_aprovadas_pressed() -> void:
 		return
 	# Revalida a sala capturada na geracao para evitar salvar as sugestoes em destino indefinido.
 	if perguntas_geradas_sala_id <= 0:
-		_show_ia_feedback("A sala de destino das perguntas geradas nao e valida.", STATUS_ERROR)
+		_show_ia_feedback("A sala de destino das perguntas geradas não é válida.", STATUS_ERROR)
 		return
 
 	var sala_destino_id := perguntas_geradas_sala_id
@@ -2557,8 +3016,8 @@ func _on_botao_salvar_aprovadas_pressed() -> void:
 
 	# Preserva a previa para nova tentativa quando o backend rejeita o lote aprovado.
 	if not response.get("ok", false):
-		_show_ia_feedback(response.get("error", "Nao foi possivel salvar as perguntas aprovadas."), STATUS_ERROR)
-		_show_status(response.get("error", "Nao foi possivel salvar as perguntas aprovadas."), STATUS_ERROR)
+		_show_ia_feedback(response.get("error", "Não foi possível salvar as perguntas aprovadas."), STATUS_ERROR)
+		_show_status(response.get("error", "Não foi possível salvar as perguntas aprovadas."), STATUS_ERROR)
 		return
 
 	var saved_count: int = int(response.get("data", {}).get("total", payload.size()))
@@ -2660,12 +3119,11 @@ func _create_labeled_line_edit(label_text: String, value: String, callback: Call
 	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label := Label.new()
 	label.text = label_text
-	UITheme.apply_font_only(label, 14)
-	label.add_theme_color_override("font_color", COLOR_TEXT)
+	UITheme.apply_field_label(label, 16, COLOR_TEXT)
 	wrapper.add_child(label)
 	var line_edit := LineEdit.new()
 	line_edit.text = value
-	line_edit.custom_minimum_size = Vector2(0, 42)
+	line_edit.custom_minimum_size = Vector2(0, 48)
 	_apply_line_edit_palette(line_edit)
 	line_edit.text_changed.connect(callback)
 	wrapper.add_child(line_edit)
@@ -2678,8 +3136,7 @@ func _create_labeled_text_edit(label_text: String, value: String, callback: Call
 	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label := Label.new()
 	label.text = label_text
-	UITheme.apply_font_only(label, 14)
-	label.add_theme_color_override("font_color", COLOR_TEXT)
+	UITheme.apply_field_label(label, 16, COLOR_TEXT)
 	wrapper.add_child(label)
 	var text_edit := TextEdit.new()
 	text_edit.text = value
@@ -2696,11 +3153,10 @@ func _create_labeled_option_button(label_text: String, options: Array[String], c
 	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label := Label.new()
 	label.text = label_text
-	UITheme.apply_font_only(label, 14)
-	label.add_theme_color_override("font_color", COLOR_TEXT)
+	UITheme.apply_field_label(label, 16, COLOR_TEXT)
 	wrapper.add_child(label)
 	var option_button := OptionButton.new()
-	option_button.custom_minimum_size = Vector2(0, 42)
+	option_button.custom_minimum_size = Vector2(0, 48)
 	_apply_option_button_palette(option_button)
 	# Adiciona todas as opcoes permitidas ao controle na mesma ordem recebida.
 	for option in options:
@@ -2717,8 +3173,7 @@ func _create_labeled_spin_box(label_text: String, current_value: int, min_value:
 	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var label := Label.new()
 	label.text = label_text
-	UITheme.apply_font_only(label, 14)
-	label.add_theme_color_override("font_color", COLOR_TEXT)
+	UITheme.apply_field_label(label, 16, COLOR_TEXT)
 	wrapper.add_child(label)
 	var spin_box := SpinBox.new()
 	_configure_spin_box(spin_box, min_value, max_value, current_value)
@@ -2748,7 +3203,7 @@ func _configure_spin_box(spin_box: SpinBox, min_value: float, max_value: float, 
 	spin_box.allow_greater = false
 	spin_box.allow_lesser = false
 	spin_box.rounded = true
-	spin_box.custom_minimum_size = Vector2(0, 42)
+	spin_box.custom_minimum_size = Vector2(0, 48)
 
 # Monta um aviso reutilizavel para secoes que ainda nao possuem dados a exibir.
 func _create_empty_state_panel(title_text: String, description_text: String) -> PanelContainer:
@@ -2774,15 +3229,19 @@ func _create_empty_state_panel(title_text: String, description_text: String) -> 
 # Cria um selo compacto usado para comunicar status e metadados dos registros.
 func _create_inline_badge(text_value: String, background: Color, border: Color, text_color: Color = COLOR_TEXT) -> PanelContainer:
 	var badge := PanelContainer.new()
-	_apply_surface_panel(badge, background, border, 999, 0.0)
+	_apply_badge_panel(badge, background, border)
 	var label := Label.new()
 	label.text = text_value
-	UITheme.apply_font_only(label, 13)
+	UITheme.apply_font_only(label, 15)
 	label.add_theme_color_override("font_color", text_color)
 	badge.add_child(label)
 	return badge
 
 # Retorna o titulo informado ou um identificador previsivel para perguntas sem titulo opcional.
+func _count_label(count: int, singular: String, plural: String) -> String:
+	return "%d %s" % [count, singular if count == 1 else plural]
+
+
 func _question_title(question: Dictionary) -> String:
 	var title := str(question.get("titulo", "")).strip_edges()
 	# Prioriza o titulo editorial quando o professor o preencheu.
@@ -2846,7 +3305,8 @@ func _clear_container(container: Node) -> void:
 
 # Aplica a aparencia padrao dos paineis de conteudo.
 func _apply_surface_panel(panel: PanelContainer, background: Color, border: Color, radius: int, shadow_opacity: float) -> void:
-	panel.add_theme_stylebox_override("panel", _create_surface_style(background, border, 1, radius, 16, 14, shadow_opacity))
+	var corner := radius if radius >= 999 else mini(radius, UITheme.RADIUS_L)
+	panel.add_theme_stylebox_override("panel", _create_surface_style(background, border, 1, corner, UITheme.SPACE_M, UITheme.SPACE_M - 2, minf(shadow_opacity, 0.05)))
 
 # Aplica a aparencia compacta e totalmente arredondada dos selos.
 func _apply_badge_panel(panel: PanelContainer, background: Color, border: Color) -> void:
@@ -2876,36 +3336,38 @@ func _create_surface_style(background: Color, border: Color, border_width: int =
 
 # Aplica aos botoes os estados visualmente coerentes de repouso, foco, clique e bloqueio.
 func _apply_button_palette(button: Button, background: Color, border: Color, font_color: Color = Color(1.0, 1.0, 1.0, 1.0)) -> void:
-	UITheme.apply_font_only(button, 16)
-	button.add_theme_stylebox_override("normal", _create_surface_style(background, border, 1, 16, 16, 11, 0.02))
-	button.add_theme_stylebox_override("hover", _create_surface_style(_tint_color(background, 0.06), border, 1, 16, 16, 11, 0.03))
-	button.add_theme_stylebox_override("pressed", _create_surface_style(_shade_color(background, 0.06), border, 1, 16, 16, 11, 0.02))
-	button.add_theme_stylebox_override("focus", _create_surface_style(_tint_color(background, 0.03), border, 2, 16, 16, 11, 0.03))
-	button.add_theme_stylebox_override("disabled", _create_surface_style(_tint_color(background, 0.18), _tint_color(border, 0.10), 1, 16, 16, 11, 0.01))
-	button.add_theme_color_override("font_color", font_color)
-	button.add_theme_color_override("font_hover_color", font_color)
-	button.add_theme_color_override("font_pressed_color", font_color)
-	button.add_theme_color_override("font_focus_color", font_color)
-	button.add_theme_color_override("font_disabled_color", font_color.lerp(Color(1.0, 1.0, 1.0, 1.0), 0.45))
+	# Traduz a paleta antiga para as variantes do tema (mesmo visual em todo o jogo).
+	var variant := UITheme.BUTTON_SURFACE
+	if background == STATUS_ERROR or background.is_equal_approx(_shade_color(STATUS_ERROR, 0.0)):
+		variant = UITheme.BUTTON_DANGER
+	elif background == STATUS_OK:
+		variant = UITheme.BUTTON_SECONDARY
+	elif background == COLOR_ACCENT:
+		variant = UITheme.BUTTON_PRIMARY
+	UITheme.apply_button(button, variant, 16)
+	if button is OptionButton:
+		button.autowrap_mode = TextServer.AUTOWRAP_OFF
 
 # Reutiliza a paleta de botoes nos seletores para manter a identidade visual.
 func _apply_option_button_palette(option_button: OptionButton) -> void:
+	# Seletores nao crescem ate o item mais longo; o texto e cortado com reticencias.
 	_apply_button_palette(option_button, COLOR_SURFACE, COLOR_BORDER, COLOR_TEXT)
+	# Depois do tema (que desliga o corte de texto dos botoes).
+	option_button.fit_to_longest_item = false
+	option_button.clip_text = true
+	option_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	option_button.custom_minimum_size.x = 0
 
 # Aplica tipografia, borda e cores padrao aos campos de texto curto.
 func _apply_line_edit_palette(line_edit: LineEdit) -> void:
-	UITheme.apply_font_only(line_edit, 15)
-	line_edit.add_theme_stylebox_override("normal", _create_surface_style(COLOR_SURFACE, COLOR_BORDER, 1, 14, 12, 10, 0.0))
-	line_edit.add_theme_stylebox_override("focus", _create_surface_style(COLOR_SURFACE, COLOR_ACCENT, 2, 14, 12, 10, 0.0))
-	line_edit.add_theme_stylebox_override("read_only", _create_surface_style(COLOR_SURFACE_ALT, COLOR_BORDER, 1, 14, 12, 10, 0.0))
-	line_edit.add_theme_color_override("font_color", COLOR_TEXT)
-	line_edit.add_theme_color_override("font_placeholder_color", COLOR_MUTED)
+	UITheme.apply_line_edit(line_edit, 16)
 
 # Aplica tipografia, borda e cores padrao aos campos de texto multilinha.
 func _apply_text_edit_palette(text_edit: TextEdit) -> void:
-	UITheme.apply_font_only(text_edit, 15)
-	text_edit.add_theme_stylebox_override("normal", _create_surface_style(COLOR_SURFACE, COLOR_BORDER, 1, 14, 12, 10, 0.0))
-	text_edit.add_theme_stylebox_override("focus", _create_surface_style(COLOR_SURFACE, COLOR_ACCENT, 2, 14, 12, 10, 0.0))
+	UITheme.apply_body_font(text_edit, 16, COLOR_TEXT)
+	text_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	text_edit.add_theme_stylebox_override("normal", UITheme._field_style(UITheme.LINE_STRONG, 2))
+	text_edit.add_theme_stylebox_override("focus", UITheme._field_style(UITheme.FOCUS, 3))
 	text_edit.add_theme_color_override("font_color", COLOR_TEXT)
 
 # Estiliza o campo de texto interno que representa o valor do controle numerico.

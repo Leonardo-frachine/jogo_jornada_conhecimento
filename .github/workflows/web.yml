@@ -1,0 +1,78 @@
+name: Web (Cloudflare Pages)
+
+# Exporta a versao Web (HTML5/WebAssembly) pelo Godot e publica no Cloudflare Pages,
+# servida em https://jornadadoconhecimento.app.br.
+#
+# Segredos necessarios no repositorio (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN   token com permissao "Cloudflare Pages: Edit"
+#   CLOUDFLARE_ACCOUNT_ID  ID da conta Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "jornada-api/**"
+      - "docs/**"
+      - "documents/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.6.1
+  PAGES_PROJECT: jornada-do-conhecimento
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Godot e templates de exportacao
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q godot.zip -d "$HOME/godot"
+          sudo ln -sf "$HOME/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest"
+          unzip -q templates.tpz -d "$HOME/tpl"
+          mv "$HOME"/tpl/templates/* "$dest/"
+          godot --version
+
+      - name: Importar recursos do projeto
+        run: godot --headless --path . --import || godot --headless --path . --editor --quit
+
+      - name: Exportar versao Web
+        run: |
+          set -euo pipefail
+          # Prefixo com a data/hora do build: os arquivos mudam de nome a cada versao,
+          # entao podem ficar em cache sem risco de servir uma versao antiga.
+          stamp="jornada-$(date -u +%Y%m%d%H)"
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" "build/web/${stamp}.html"
+          test -f "build/web/${stamp}.wasm" && test -f "build/web/${stamp}.pck"
+          cp "build/web/${stamp}.html" build/web/index.html
+          cp web/_headers build/web/_headers
+          ls -la build/web
+
+      - name: Criar projeto no Cloudflare Pages (somente na primeira vez)
+        uses: cloudflare/wrangler-action@v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create ${{ env.PAGES_PROJECT }} --production-branch=main
+
+      - name: Publicar no Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy build/web --project-name=${{ env.PAGES_PROJECT }} --branch=main --commit-dirty=true

@@ -1,0 +1,4 @@
+#!/data/data/com.termux/files/usr/bin/sh
+exec 2>&1
+cd /data/data/com.termux/files/home/jornada-web || exit 1
+exec /data/data/com.termux/files/usr/bin/python3 -u serve.py

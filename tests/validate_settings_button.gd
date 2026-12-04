@@ -3,8 +3,10 @@ extends SceneTree
 const COMPONENT_PATH := "res://ui/settings/SettingsButton.tscn"
 const SCRIPT_PATH := "res://ui/settings/SettingsButton.gd"
 const SettingsButtonLayout := preload("res://ui/settings/SettingsButtonLayout.gd")
-const EXPECTED_SIZE := Vector2(84.0, 84.0)
-const EXPECTED_MARGIN := 24.0
+# Botao circular de 52 px no canto superior direito (faixa de topo), margem de 12 px.
+const EXPECTED_SIZE := SettingsButtonLayout.BUTTON_SIZE
+const EXPECTED_MARGIN := SettingsButtonLayout.SCREEN_MARGIN
+const VIEWPORTS := [Vector2(360.0, 800.0), Vector2(768.0, 1024.0), Vector2(1280.0, 720.0), Vector2(1920.0, 1080.0)]
 const SCENES := [
 	"res://scene/selecao_perfil.tscn",
 	"res://scene/tela_inicial.tscn",
@@ -29,7 +31,7 @@ func _run() -> void:
 		_finish()
 		return
 
-	for viewport_size in [Vector2(1280.0, 720.0), Vector2(1920.0, 1080.0)]:
+	for viewport_size in VIEWPORTS:
 		for font_scale in [1.0, 1.15, 1.30]:
 			await _validate_layout(component, viewport_size, font_scale)
 		await _validate_canvas_layer_layout(component, viewport_size)
@@ -54,20 +56,24 @@ func _validate_layout(component: PackedScene, viewport_size: Vector2, font_scale
 	host.add_child(button)
 	await process_frame
 
-	var expected_position := viewport_size - EXPECTED_SIZE - Vector2.ONE * EXPECTED_MARGIN
+	var expected_position := _expected_position(viewport_size)
 	var context := "%dx%d em %.0f%%" % [viewport_size.x, viewport_size.y, font_scale * 100.0]
 	_expect(button.size.is_equal_approx(EXPECTED_SIZE), "%s: tamanho %s." % [context, button.size])
 	_expect(button.position.is_equal_approx(expected_position), "%s: posicao %s." % [context, button.position])
 	_expect(
 		is_equal_approx(button.anchor_left, 1.0)
-		and is_equal_approx(button.anchor_top, 1.0)
+		and is_equal_approx(button.anchor_top, 0.0)
 		and is_equal_approx(button.anchor_right, 1.0)
-		and is_equal_approx(button.anchor_bottom, 1.0),
-		"%s: ancoras nao apontam para o canto inferior direito." % context
+		and is_equal_approx(button.anchor_bottom, 0.0),
+		"%s: ancoras nao apontam para o canto superior direito." % context
 	)
 	_expect(button.pressed.get_connections().size() == 1, "%s: callback central nao conectado." % context)
 	host.queue_free()
 	await process_frame
+
+
+func _expected_position(viewport_size: Vector2) -> Vector2:
+	return Vector2(viewport_size.x - EXPECTED_SIZE.x - EXPECTED_MARGIN, EXPECTED_MARGIN)
 
 
 func _validate_scene(scene_path: String) -> void:
@@ -97,7 +103,7 @@ func _validate_canvas_layer_layout(component: PackedScene, viewport_size: Vector
 	canvas_layer.add_child(button)
 	await process_frame
 
-	var expected_position := viewport_size - EXPECTED_SIZE - Vector2.ONE * EXPECTED_MARGIN
+	var expected_position := _expected_position(viewport_size)
 	_expect(
 		button.position.is_equal_approx(expected_position),
 		"CanvasLayer %dx%d: posicao %s." % [viewport_size.x, viewport_size.y, button.position]
@@ -145,22 +151,23 @@ func _validate_sidebar() -> void:
 
 
 func _validate_centered_content_clearance(viewport_size: Vector2) -> void:
-	var button_left := viewport_size.x - EXPECTED_SIZE.x - EXPECTED_MARGIN
-	for desired_width in [1150.0, 1180.0]:
+	# O conteudo centralizado deixa folga lateral e o topo reserva a faixa da engrenagem.
+	var half_clearance := SettingsButtonLayout.CENTERED_CONTENT_HORIZONTAL_CLEARANCE * 0.5
+	for desired_width in [560.0, 1150.0, 1180.0]:
 		var content_width := SettingsButtonLayout.fit_centered_content_width(viewport_size.x, desired_width)
 		var content_right := (viewport_size.x + content_width) * 0.5
 		_expect(
-			content_right <= button_left - EXPECTED_MARGIN,
-			"%dx%d: conteudo central invade a area segura da engrenagem." % [viewport_size.x, viewport_size.y]
+			content_right <= viewport_size.x - half_clearance + 0.01,
+			"%dx%d: conteudo central encosta na borda da tela." % [viewport_size.x, viewport_size.y]
 		)
+	_expect(
+		SettingsButtonLayout.TOP_BAND_HEIGHT >= EXPECTED_SIZE.y + EXPECTED_MARGIN,
+		"A faixa de topo nao comporta o botao de configuracoes."
+	)
 
 	var professor_scene := load("res://scene/painel_professor.tscn") as PackedScene
 	var professor_panel := professor_scene.instantiate()
-	var safe_area := professor_panel.get_node("SafeArea") as MarginContainer
-	_expect(
-		safe_area.get_theme_constant("margin_right") == roundi(SettingsButtonLayout.CONTENT_SAFE_MARGIN),
-		"Painel do professor nao reserva a faixa lateral da engrenagem."
-	)
+	_expect(professor_panel.get_node_or_null("SafeArea/Shell/MainColumn/Header") != null, "Painel do professor sem cabecalho.")
 	professor_panel.free()
 
 
@@ -171,7 +178,7 @@ func _expect(condition: bool, message: String) -> void:
 
 func _finish() -> void:
 	if failures.is_empty():
-		print("SettingsButton validado em 7 cenas, 2 resolucoes e 3 escalas de fonte.")
+		print("SettingsButton validado em 7 cenas, 4 resolucoes e 3 escalas de fonte.")
 		quit(0)
 		return
 	for failure in failures:

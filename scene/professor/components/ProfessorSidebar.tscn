@@ -61,7 +61,7 @@ stretch_mode = 5
 [node name="SidebarDescription" type="Label" parent="Margin/VBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Acompanhe salas, atividades e perguntas em um unico painel."
+text = "Acompanhe salas, atividades e perguntas em um único painel."
 
 [node name="NavList" type="VBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
@@ -296,4 +296,4 @@ text = "Sala em foco"
 [node name="FooterSubtitle" type="Label" parent="Margin/VBox/SidebarFooter/FooterMargin/FooterText"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Selecione uma turma no topo para atualizar todo o conteudo."
+text = "Selecione uma turma no topo para atualizar todo o conteúdo."

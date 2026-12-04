@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f4a3d">
+  <meta name="description" content="Jogo de tabuleiro com perguntas da turma. Role o dado, responda e chegue ao topo.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Jornada">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>$GODOT_PROJECT_NAME</title>
+  $GODOT_HEAD_INCLUDE
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { margin: 0; background: #f6f0e1; color: #1b2b3a; }
+    /* O canvas acompanha a janela e nunca alarga a pagina (evita zoom preso ao girar o celular). */
+    #canvas { display: block; outline: none; touch-action: none; position: fixed; inset: 0;
+      width: 100% !important; height: 100% !important; max-width: 100vw; max-height: 100dvh; }
+    .screen {
+      position: fixed; inset: 0; z-index: 1;
+      display: grid; place-content: center; justify-items: center; gap: 1rem;
+      padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+      text-align: center; background: #f6f0e1;
+    }
+    [hidden] { display: none !important; }
+    h1 { font-size: clamp(1.6rem, 6vw, 2.6rem); margin: 0; color: #1f4a3d; }
+    p { max-width: 30rem; margin: 0; line-height: 1.5; font-size: 1.05rem; }
+    #logo { width: 6rem; height: 6rem; object-fit: contain; border-radius: 1.25rem; }
+    button {
+      min-height: 48px; padding: .7rem 1.5rem; border: 2px solid #8a5d08; border-radius: .9rem;
+      background: #f2b233; color: #1b2b3a; font: inherit; font-weight: 700; font-size: 1.05rem; cursor: pointer;
+    }
+    button.secondary { background: #fffcf5; border-color: #a8946a; }
+    button:focus-visible { outline: 3px solid #0b5cad; outline-offset: 3px; }
+    .bar { width: min(76vw, 20rem); height: 12px; border-radius: 99px; background: #f1e9d6; overflow: hidden; border: 1px solid #d9cba8; }
+    .bar > span { display: block; height: 100%; width: 0; background: #2e6b57; transition: width .25s ease; }
+    @media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+    dialog {
+      width: min(26rem, 86vw); padding: 1.5rem; border: 1px solid #a8946a; border-radius: 1.25rem;
+      background: #fffcf5; color: #1b2b3a;
+    }
+    dialog::backdrop { background: rgba(27, 43, 58, .6); }
+    dialog h2 { margin: 0 0 .5rem; color: #1f4a3d; }
+    dialog input { display: block; width: 100%; margin: 1rem 0; font: inherit; }
+    dialog input::file-selector-button { min-height: 44px; margin-right: .65rem; font: inherit; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Jornada do Conhecimento"></canvas>
+  <main class="screen" id="launch">
+    <img id="logo" alt="">
+    <h1>Jornada do Conhecimento</h1>
+    <div class="bar" id="bar" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+    <p id="status" role="status" aria-live="polite">Carregando o jogo…</p>
+    <button id="start" type="button" hidden>Tentar novamente</button>
+    <noscript>Ative o JavaScript para abrir o jogo.</noscript>
+  </main>
+  <dialog id="spreadsheet-picker" aria-labelledby="spreadsheet-title">
+    <h2 id="spreadsheet-title">Importar planilha</h2>
+    <p>Escolha um arquivo CSV ou XLSX com as perguntas.</p>
+    <input id="spreadsheet-file" type="file" accept=".csv,.xlsx" aria-label="Planilha de perguntas">
+    <button id="spreadsheet-cancel" class="secondary" type="button">Cancelar</button>
+  </dialog>
+  <script>
+    // Instalacao (PWA): o jogo le este estado por window.jornadaPwa.
+    (() => {
+      let deferredPrompt = null;
+      let installed = false;
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches
+        || window.matchMedia('(display-mode: fullscreen)').matches
+        || window.matchMedia('(display-mode: minimal-ui)').matches
+        || navigator.standalone === true;
+      window.addEventListener('beforeinstallprompt', (event) => {
+        // Guarda o convite do navegador para o botao "Instalar jogo" da tela inicial.
+        event.preventDefault();
+        deferredPrompt = event;
+      });
+      window.addEventListener('appinstalled', () => { installed = true; deferredPrompt = null; });
+      window.jornadaPwa = {
+        isStandalone,
+        canInstall: () => !!deferredPrompt && !installed && !isStandalone(),
+        needsIosHint: () => isIOS && !isStandalone(),
+        promptInstall: async () => {
+          if (!deferredPrompt) return 'unavailable';
+          const prompt = deferredPrompt;
+          deferredPrompt = null;
+          prompt.prompt();
+          const choice = await prompt.userChoice;
+          if (choice && choice.outcome === 'accepted') installed = true;
+          return choice ? choice.outcome : 'dismissed';
+        },
+      };
+    })();
+  </script>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const config = $GODOT_CONFIG;
+    const launch = document.getElementById('launch');
+    const start = document.getElementById('start');
+    const bar = document.getElementById('bar');
+    const status = document.getElementById('status');
+    const canvas = document.getElementById('canvas');
+    document.getElementById('logo').src = config.executable + '.icon.png';
+
+    function setProgress(fraction) {
+      const value = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
+      bar.firstElementChild.style.width = value + '%';
+      bar.setAttribute('aria-valuenow', String(value));
+    }
+
+    function showError(message, canRetry) {
+      bar.hidden = true;
+      status.textContent = message;
+      start.hidden = !canRetry;
+      if (canRetry) start.focus();
+    }
+
+    function checkPageRequirements() {
+      if (!window.isSecureContext) return 'Abra o jogo pelo endereço HTTPS.';
+      if (typeof WebAssembly !== 'object') return 'Este navegador não consegue abrir o jogo. Atualize o navegador.';
+      if (typeof Engine !== 'function') return 'Os arquivos do jogo não carregaram. Confira a internet e toque em Tentar novamente.';
+      if (!Engine.isFetchAvailable()) return 'Este navegador não permite carregar o jogo. Atualize o navegador.';
+      if ($GODOT_THREADS_ENABLED && (!window.crossOriginIsolated || typeof SharedArrayBuffer !== 'function')) {
+        return 'A hospedagem precisa habilitar o isolamento de origem para iniciar o jogo.';
+      }
+      return '';
+    }
+
+    function canUseWebGL2() {
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 1; probe.height = 1;
+        const context = probe.getContext('webgl2', { antialias: false, alpha: false });
+        if (!context || context.isContextLost()) return false;
+        context.getExtension('WEBGL_lose_context')?.loseContext();
+        return true;
+      } catch { return false; }
+    }
+
+    // Cache apenas de arquivos estaticos (paginas, scripts, .wasm, .pck e icones):
+    // o service worker gerado pelo Godot nao intercepta chamadas para a API.
+    if (config.serviceWorker && 'serviceWorker' in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register(config.serviceWorker).catch((error) => console.warn('service worker', error));
+    }
+
+    let starting = false;
+    async function startGame() {
+      if (starting) return;
+      const requirementMessage = checkPageRequirements();
+      if (requirementMessage) { showError(requirementMessage, typeof Engine !== 'function'); return; }
+      if (!canUseWebGL2()) {
+        showError('O navegador não conseguiu iniciar os gráficos (WebGL 2). Toque em Tentar novamente ou atualize o navegador.', true);
+        return;
+      }
+      starting = true;
+      start.hidden = true;
+      bar.hidden = false;
+      status.textContent = 'Carregando o jogo…';
+      try {
+        const engine = new Engine(config);
+        await engine.startGame({
+          canvas,
+          onProgress(loaded, total) { if (total > 0) setProgress(loaded / total); },
+        });
+        launch.hidden = true;
+        canvas.focus();
+      } catch (error) {
+        console.error(error);
+        starting = false;
+        const offline = navigator.onLine === false;
+        showError(offline
+          ? 'Sem internet. Conecte-se e toque em Tentar novamente.'
+          : 'Não foi possível carregar o jogo. Toque em Tentar novamente.', true);
+      }
+    }
+    start.addEventListener('click', () => {
+      if (typeof Engine !== 'function') { location.reload(); return; }
+      startGame();
+    });
+    startGame();
+
+    const picker = document.getElementById('spreadsheet-picker');
+    const spreadsheet = document.getElementById('spreadsheet-file');
+    let onSpreadsheet = null;
+    window.jornadaChooseSpreadsheet = (done) => {
+      onSpreadsheet = done;
+      spreadsheet.value = '';
+      picker.showModal();
+    };
+    function finishSpreadsheet(...result) {
+      const done = onSpreadsheet;
+      onSpreadsheet = null;
+      picker.close();
+      canvas.focus();
+      done(...result);
+    }
+    picker.addEventListener('cancel', (event) => { event.preventDefault(); finishSpreadsheet('cancel'); });
+    document.getElementById('spreadsheet-cancel').addEventListener('click', () => finishSpreadsheet('cancel'));
+    spreadsheet.addEventListener('change', async () => {
+      const file = spreadsheet.files[0];
+      if (!file) return;
+      const pending = onSpreadsheet;
+      let content;
+      try { content = await file.arrayBuffer(); } catch { if (onSpreadsheet === pending) finishSpreadsheet('error'); return; }
+      if (onSpreadsheet === pending) finishSpreadsheet('selected', file.name, content);
+    });
+  </script>
+</body>
+</html>

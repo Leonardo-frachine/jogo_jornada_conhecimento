@@ -267,8 +267,11 @@ O projeto possui um preset **Windows Desktop** em `export_presets.cfg`. Para ger
 
 Para hospedar a API em uma VPS Ubuntu com Node.js, systemd e Nginx, consulte o guia [docs/VPS_UBUNTU_DEPLOY.md](docs/VPS_UBUNTU_DEPLOY.md). Os modelos usados no servidor estão em `deploy/`.
 
+A versão Web é exportada e publicada automaticamente em [jornadadoconhecimento.app.br](https://jornadadoconhecimento.app.br) por GitHub Actions e Cloudflare Pages; veja [docs/WEB_DEPLOY.md](docs/WEB_DEPLOY.md).
+
 ## Download e materiais
 
+- [Jogar no navegador (computador, tablet ou celular)](https://jornadadoconhecimento.app.br)
 - [Acessar o site oficial do Jornada do Conhecimento](https://nathanmariotto.com.br/jornada/)
 - [Baixar a versão mais recente pelo GitHub Releases](https://github.com/Leonardo-frachine/jogo_jornada_conhecimento/releases/latest)
 - [Ver todas as versões publicadas](https://github.com/Leonardo-frachine/jogo_jornada_conhecimento/releases)

@@ -4,6 +4,7 @@ extends Node
 # Nenhuma tela deve montar respostas de erro brutas por conta propria.
 const DEFAULT_BASE_URL := "https://api.nathanmariotto.com.br" # Backend local padrao
 const BASE_URL_SETTING := "application/config/api_base_url"
+const TEST_BASE_URL_SETTING := "application/config/api_base_url_teste_local"
 const REQUEST_TIMEOUT_SECONDS := 10.0
 const IMPORT_REQUEST_TIMEOUT_SECONDS := 30.0
 const AI_REQUEST_TIMEOUT_SECONDS := 45.0
@@ -287,6 +288,9 @@ func _build_url(path: String) -> String:
 	return "%s%s" % [base_url, normalized_path]
 
 func _load_base_url() -> String:
+	# A exportacao "Web (teste local)" usa a API local de testes, nunca a de producao.
+	if OS.has_feature("teste_local"):
+		return _normalize_base_url(str(ProjectSettings.get_setting(TEST_BASE_URL_SETTING, "http://127.0.0.1:3100")))
 	var configured_value: Variant = ProjectSettings.get_setting(BASE_URL_SETTING, DEFAULT_BASE_URL)
 	return _normalize_base_url(str(configured_value))
 

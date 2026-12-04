@@ -9,6 +9,8 @@ var current_house: int = 1
 var moving := false
 var idle_sprite_scale := Vector2(0.085, 0.1)
 var walk_sprite_scale := Vector2(0.095, 0.115)
+# Altura do peao em pixels de tela; o tabuleiro ajusta conforme o tamanho das casas.
+var token_height := 104.0
 
 @onready var sprite: AnimatedSprite2D = $CollisionShape2D/AnimatedSprite2D
 
@@ -49,6 +51,8 @@ func move_to_house(target_house: int) -> void:
 		await _move_to_position(board_positions[current_house - 1])
 		step_reached.emit(current_house)
 	moving = false
+	# Se a tela mudou de tamanho durante o passo, encaixa na posicao atual da casa.
+	global_position = board_positions[current_house - 1]
 	_play_idle()
 	movement_finished.emit()
 
@@ -56,6 +60,11 @@ func _move_to_position(target_position: Vector2) -> void:
 	# Movimento suave e leve pulso de escala comunicam visualmente cada passo.
 	_play_walk()
 	var tween := create_tween()
+	# Movimento reduzido: passo curto e sem pulso de escala.
+	if AccessibilityManager.is_reduced_motion():
+		tween.tween_property(self, "global_position", target_position, 0.12)
+		await tween.finished
+		return
 	tween.tween_property(self, "global_position", target_position, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.parallel().tween_property(sprite, "scale", walk_sprite_scale, 0.14)
 	tween.tween_property(sprite, "scale", idle_sprite_scale, 0.14)
@@ -82,7 +91,7 @@ func _apply_selected_character() -> void:
 	sprite.sprite_frames = frames
 	sprite.animation = &"idle"
 
-	var token_scale := 104.0 / maxf(float(texture.get_height()), 1.0)
+	var token_scale := token_height / maxf(float(texture.get_height()), 1.0)
 	idle_sprite_scale = Vector2.ONE * token_scale
 	walk_sprite_scale = Vector2.ONE * token_scale * 1.12
 	sprite.scale = idle_sprite_scale
@@ -100,3 +109,17 @@ func _play_idle() -> void:
 		return
 	sprite.speed_scale = 5.0
 	sprite.play("idle")
+
+func set_token_height(height: float) -> void:
+	# Redimensiona o peao junto com as casas (giro de tela, janela redimensionada).
+	token_height = maxf(24.0, height)
+	if sprite == null or sprite.sprite_frames == null:
+		return
+	var texture := sprite.sprite_frames.get_frame_texture(&"idle", 0)
+	if texture == null:
+		return
+	var token_scale := token_height / maxf(float(texture.get_height()), 1.0)
+	idle_sprite_scale = Vector2.ONE * token_scale
+	walk_sprite_scale = Vector2.ONE * token_scale * 1.12
+	if not moving:
+		sprite.scale = idle_sprite_scale
