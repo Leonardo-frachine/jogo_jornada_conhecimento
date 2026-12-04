@@ -42,6 +42,8 @@ var resolved_room_id: int = 0
 var backend_ready: bool = false
 var session_prepared: bool = false
 var backend_error: String = ""
+# Tipo do ultimo erro de preparacao: "room" (codigo), "connection" (rede/servidor) ou "other".
+var backend_error_kind: String = ""
 var sync_warning: String = ""
 var loaded_questions: Array[Dictionary] = []
 var used_question_ids: Array[int] = []
@@ -109,6 +111,7 @@ func prepare_session() -> Dictionary:
 	session_prepared = false
 	backend_ready = false
 	backend_error = ""
+	backend_error_kind = ""
 	sync_warning = ""
 	player_id = 0
 	resolved_room_id = 0
@@ -120,11 +123,15 @@ func prepare_session() -> Dictionary:
 	if room_code.is_empty():
 		return _session_failure("Informe o codigo da sala para carregar as perguntas corretas.")
 
-	_emit_session_status("Validando sala informada...")
+	_emit_session_status("Procurando a sala %s..." % room_code)
 	var room_response: Dictionary = await ApiClient.fetch_room_by_code(room_code)
 	# Falha ao resolver codigo impede criar jogador em turma incorreta.
 	if not room_response.get("ok", false):
-		return _session_failure("Codigo de sala invalido ou sala nao cadastrada. Confira o codigo informado e tente novamente.")
+		var room_status := int(room_response.get("status_code", 0))
+		# Sem resposta HTTP ou erro 5xx: problema de conexao, nao de codigo digitado.
+		if room_status == 0 or room_status >= 500:
+			return _session_failure("Sem conexão com o servidor. Confira a internet e toque em Tentar novamente.", "connection")
+		return _session_failure("Não encontramos a sala %s. Confira o código com seu professor." % room_code, "room")
 
 	var room_data: Dictionary = room_response.get("data", {})
 	resolved_room_id = int(room_data.get("id", 0))
@@ -133,11 +140,11 @@ func prepare_session() -> Dictionary:
 	if resolved_room_id <= 0:
 		return _session_failure("A sala informada nao possui um identificador valido no servidor.")
 
-	_emit_session_status("Conectando ao backend...")
+	_emit_session_status("Registrando sua entrada...")
 	var player_response: Dictionary = await ApiClient.create_player(player_name, resolved_room_id, room_code)
 	# Jogador precisa existir no backend antes de qualquer progresso ser salvo.
 	if not player_response.get("ok", false):
-		return _session_failure("Nao foi possivel criar o jogador na API. %s" % player_response.get("error", ""))
+		return _session_failure("Não foi possível entrar na sala agora. %s" % player_response.get("error", ""), _failure_kind(player_response))
 
 	var created_player: Dictionary = player_response.get("data", {})
 	player_id = int(created_player.get("id", 0))
@@ -147,22 +154,22 @@ func prepare_session() -> Dictionary:
 	persisted_score = int(created_player.get("pontuacao", 0))
 	score = persisted_score
 
-	_emit_session_status("Carregando perguntas da API...")
+	_emit_session_status("Carregando as perguntas da turma...")
 	var questions_response: Dictionary = await ApiClient.fetch_questions(resolved_room_id)
 	# Perguntas da sala precisam carregar antes de abrir o tabuleiro.
 	if not questions_response.get("ok", false):
-		return _session_failure("Nao foi possivel carregar as perguntas. %s" % questions_response.get("error", ""))
+		return _session_failure("Não foi possível carregar as perguntas. %s" % questions_response.get("error", ""), _failure_kind(questions_response))
 
 	var normalized_questions: Array[Dictionary] = _normalize_questions(questions_response.get("data", []))
 	# Sala sem pergunta valida nao inicia com o fallback, preservando o isolamento por turma.
 	if normalized_questions.is_empty():
-		return _session_failure("Esta sala ainda nao possui perguntas validas para iniciar a partida.")
+		return _session_failure("Esta sala ainda não tem perguntas. Avise seu professor.")
 
 	loaded_questions = normalized_questions
 	backend_ready = true
 	session_prepared = true
 	last_feedback = "Sessao iniciada. Role o dado para comecar."
-	_emit_session_status("Tudo pronto. Entrando no tabuleiro...")
+	_emit_session_status("Tudo pronto. Abrindo o tabuleiro...")
 
 	return {
 		"ok": true,
@@ -519,9 +526,14 @@ func _emit_session_status(message: String) -> void:
 	last_feedback = message
 	session_preparation_updated.emit(message)
 
-func _session_failure(message: String) -> Dictionary:
+func _failure_kind(response: Dictionary) -> String:
+	var status := int(response.get("status_code", 0))
+	return "connection" if status == 0 or status >= 500 else "other"
+
+func _session_failure(message: String, kind: String = "other") -> Dictionary:
 	# Falha de preparacao bloqueia entrada no tabuleiro e atualiza a tela de loading.
 	backend_error = message
+	backend_error_kind = kind
 	_emit_session_status(message)
 	return {
 		"ok": false,

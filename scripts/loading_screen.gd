@@ -1,51 +1,27 @@
 extends Control
 
-# Cada avanço corresponde a uma etapa concluída, sem simular um percentual de download.
-const UITheme := preload("res://scripts/UITheme.gd")
-const SettingsButtonLayout := preload("res://ui/settings/SettingsButtonLayout.gd")
+# Preparacao da partida em etapas reais (sala -> jogador -> perguntas -> tabuleiro).
+# Em caso de erro explica o que houve e oferece o caminho certo: tentar de novo
+# (falha de conexao) ou corrigir o codigo (sala nao encontrada), sem perder o que foi digitado.
 const GAME_SCENE := "res://scene/game.tscn"
 const ENTRY_SCENE := "res://scene/tela_inicial.tscn"
-const STEP_TITLES: Array[String] = ["Encontrar sua sala", "Preparar seu jogador", "Carregar as perguntas", "Organizar o tabuleiro"]
-const STEP_MESSAGES: Array[String] = ["Conferindo o código da sua sala…", "Preparando seu lugar na partida…", "Buscando os desafios da sua turma…", "Organizando tudo para você começar…"]
-const INK := Color("24334b")
-const MUTED := Color("59677a")
-const GOLD := Color("edbd52")
-const SUCCESS := Color("287552")
-const ERROR := Color("a63e3e")
+const STEP_TITLES: Array[String] = ["Encontrar sua sala", "Registrar sua entrada", "Carregar as perguntas", "Abrir o tabuleiro"]
+const STEP_PREFIXES: Array[String] = ["Procurando", "Registrando", "Carregando", "Tudo pronto"]
 
-@onready var card: PanelContainer = %Card
-@onready var columns: BoxContainer = %Columns
-@onready var hero_panel: PanelContainer = %HeroPanel
-@onready var hero_content: BoxContainer = %HeroContent
-@onready var hero_margin: MarginContainer = %HeroMargin
-@onready var hero_logo: TextureRect = %Logo
-@onready var avatar_stage: Control = %AvatarStage
-@onready var character: TextureRect = %Character
-@onready var character_name: Label = %CharacterName
-@onready var hero_title: Label = %HeroTitle
-@onready var content_margin: MarginContainer = %ContentMargin
-@onready var title: Label = %Title
-@onready var player_text: Label = %PlayerText
-@onready var room_text: Label = %RoomText
-@onready var status_text: Label = %StatusText
-@onready var stage_counter: Label = %StageCounter
-@onready var progress_bar: ProgressBar = %ProgressBar
-@onready var steps: VBoxContainer = %Steps
-@onready var hint_text: Label = %HintText
-@onready var actions: BoxContainer = %Actions
-@onready var retry_button: Button = %RetryButton
-@onready var back_button: Button = %BackButton
-@onready var safe_area: MarginContainer = %SafeArea
-@onready var scroll: ScrollContainer = %Scroll
-@onready var content: VBoxContainer = %Content
-@onready var divider: ColorRect = %Divider
+var card: PanelContainer
+var title: Label
+var status_text: Label
+var progress_bar: ProgressBar
+var steps_box: VBoxContainer
+var error_box: PanelContainer
+var actions: BoxContainer
+var retry_button: Button
+var back_button: Button
+var hint_text: Label
 
-var _step_rows: Array[PanelContainer] = []
-var _step_numbers: Array[Label] = []
 var _step_labels: Array[Label] = []
-var _step_states: Array[Label] = []
+var _step_marks: Array[TextureRect] = []
 var _progress_tween: Tween
-var _entrance_tween: Tween
 var _progress_target := 0.0
 var _current_step := 0
 var _busy := false
@@ -53,74 +29,112 @@ var _failed := false
 var _finished := false
 var _leaving := false
 var _waiting_seconds := 0.0
-var _pulse_time := 0.0
 
 
 func _ready() -> void:
 	SettingsManager.pause_tree_when_open = false
 	SettingsManager.close_menu()
-	_apply_typography()
-	_build_steps()
-	var texture_path := GameState.get_selected_character_texture_path()
-	if ResourceLoader.exists(texture_path):
-		character.texture = load(texture_path) as Texture2D
-	character_name.text = "Seu personagem: %s" % GameState.get_selected_character_name()
-	player_text.text = "Vamos começar uma nova descoberta!" if GameState.player_name.is_empty() else "%s, a aventura já vai começar." % GameState.player_name
-	player_text.tooltip_text = player_text.text
-	var room_badge := _format_room_badge(GameState.room_code)
-	room_text.text = room_badge["label"]
-	room_text.tooltip_text = room_badge["tooltip"]
-	retry_button.pressed.connect(_on_retry_pressed)
-	back_button.pressed.connect(_on_back_pressed)
+	_build_ui()
 	GameState.session_preparation_updated.connect(_on_session_preparation_updated)
-	SettingsManager.settings_changed.connect(_on_settings_changed)
-	SettingsManager.font_scale_changed.connect(_on_font_scale_changed)
-	get_viewport().size_changed.connect(_update_responsive_layout)
-	_update_responsive_layout()
-	if SettingsManager.vfx_enabled:
-		card.modulate.a = 0.0
-		_entrance_tween = create_tween()
-		_entrance_tween.tween_property(card, "modulate:a", 1.0, 0.28)
 	_begin_preparation()
 
 
-func _apply_typography() -> void:
-	# A fonte do jogo fica nos títulos; textos de apoio usam a fonte de leitura da interface.
-	UITheme.apply_title(title, 38, INK)
-	UITheme.apply_title(hero_title, 25, Color("fff5da"))
-	UITheme.apply_button(retry_button, UITheme.BUTTON_PRIMARY, 16)
-	UITheme.apply_button(back_button, UITheme.BUTTON_SURFACE, 16)
+func _build_ui() -> void:
+	ScreenKit.add_backdrop(self)
+	var page := ScreenKit.scroll_page(self, 560.0)
+	move_child($BotaoConfiguracao, get_child_count() - 1)
+	card = ScreenKit.card(UITheme.SPACE_XL)
+	page["column"].add_child(card)
+	var stack := ScreenKit.vbox(UITheme.SPACE_L)
+	card.add_child(stack)
 
+	# Quem esta entrando e em qual sala: confirma os dados antes de qualquer erro.
+	var identity := ScreenKit.hbox(UITheme.SPACE_M)
+	var avatar := TextureRect.new()
+	var texture_path := GameState.get_selected_character_texture_path()
+	if ResourceLoader.exists(texture_path):
+		avatar.texture = load(texture_path)
+	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	avatar.custom_minimum_size = Vector2(64, 64)
+	identity.add_child(avatar)
+	var who := ScreenKit.vbox(2)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_label := Label.new()
+	name_label.text = GameState.player_name if not GameState.player_name.is_empty() else "Aluno"
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	UITheme.apply_title(name_label, UITheme.TEXT_TITLE_S)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	who.add_child(name_label)
+	var room_label := Label.new()
+	room_label.text = "Sala %s · %s" % [GameState.room_code, GameState.get_selected_character_name()]
+	UITheme.apply_subtitle(room_label, UITheme.TEXT_BODY)
+	who.add_child(room_label)
+	identity.add_child(who)
+	stack.add_child(identity)
 
-func _build_steps() -> void:
-	for index in range(STEP_TITLES.size()):
-		var row := PanelContainer.new()
-		row.name = "Step%d" % (index + 1)
-		steps.add_child(row)
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 12)
-		row.add_child(line)
-		var number := Label.new()
-		number.custom_minimum_size.x = 28
-		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		line.add_child(number)
+	title = Label.new()
+	UITheme.apply_title(title, UITheme.TEXT_TITLE)
+	stack.add_child(title)
+	status_text = Label.new()
+	status_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_body_font(status_text, UITheme.TEXT_BODY_L, UITheme.INK_MUTED)
+	stack.add_child(status_text)
+
+	progress_bar = ProgressBar.new()
+	progress_bar.custom_minimum_size = Vector2(0, 12)
+	progress_bar.show_percentage = false
+	progress_bar.max_value = 100.0
+	stack.add_child(progress_bar)
+
+	steps_box = ScreenKit.vbox(UITheme.SPACE_S)
+	stack.add_child(steps_box)
+	for index in STEP_TITLES.size():
+		var row := ScreenKit.hbox(UITheme.SPACE_M)
+		var mark := Icons.rect("ring", 24, UITheme.INK_MUTED)
+		row.add_child(mark)
 		var label := Label.new()
 		label.text = STEP_TITLES[index]
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.add_child(label)
-		var state := Label.new()
-		line.add_child(state)
-		for item in [number, label, state]:
-			AccessibilityManager.apply_font_size(item, 16 if item != state else 13)
-		_step_rows.append(row)
-		_step_numbers.append(number)
+		UITheme.apply_body_font(label, UITheme.TEXT_BODY)
+		row.add_child(label)
+		steps_box.add_child(row)
+		_step_marks.append(mark)
 		_step_labels.append(label)
-		_step_states.append(state)
+
+	error_box = ScreenKit.status_box()
+	stack.add_child(error_box)
+
+	actions = BoxContainer.new()
+	actions.add_theme_constant_override("separation", UITheme.SPACE_M)
+	stack.add_child(actions)
+	retry_button = UITheme.make_button("Tentar novamente", UITheme.BUTTON_PRIMARY)
+	retry_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	retry_button.pressed.connect(_on_retry_pressed)
+	back_button = UITheme.make_button("Corrigir nome ou código", UITheme.BUTTON_SURFACE)
+	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back_button.pressed.connect(_on_back_pressed)
+	actions.add_child(retry_button)
+	actions.add_child(back_button)
+
+	hint_text = Label.new()
+	hint_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_subtitle(hint_text, UITheme.TEXT_CAPTION + 1)
+	stack.add_child(hint_text)
+	_update_responsive_layout()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and is_node_ready() and actions != null:
+		_update_responsive_layout()
+
+
+func _update_responsive_layout() -> void:
+	actions.vertical = get_viewport_rect().size.x < 520.0
 
 
 func _begin_preparation() -> void:
-	# O retry só é liberado depois de a tentativa anterior terminar.
 	if _busy or _leaving:
 		return
 	_busy = true
@@ -131,16 +145,11 @@ func _begin_preparation() -> void:
 	_waiting_seconds = 0.0
 	_stop_progress_tween()
 	progress_bar.value = 0.0
-	progress_bar.add_theme_stylebox_override("fill", _bar_style(GOLD))
-	_set_title("Preparando\nsua jornada")
+	progress_bar.add_theme_stylebox_override("fill", UITheme.make_pill_style(UITheme.FOREST_LIGHT, Color(0, 0, 0, 0), 0, 0))
+	title.text = "Preparando sua jornada"
 	actions.hide()
-	player_text.show()
-	hint_text.show()
-	divider.show()
-	scroll.scroll_vertical = 0
-	retry_button.disabled = true
-	back_button.disabled = true
-	hint_text.text = "Dica: leia cada pergunta com atenção antes de escolher sua resposta."
+	ScreenKit.set_status(error_box, "")
+	hint_text.text = "Dica: leia cada pergunta com calma antes de responder."
 	_set_step(0)
 	var result: Dictionary = await GameState.prepare_session()
 	if _leaving or not is_inside_tree():
@@ -149,103 +158,75 @@ func _begin_preparation() -> void:
 		_show_startup_error(str(result.get("error", "")))
 		return
 	_set_step(3)
-	# Carrega a cena sem bloquear a animação e só conclui a barra quando ela estiver pronta.
 	var request_error := ResourceLoader.load_threaded_request(GAME_SCENE)
 	if request_error != OK:
-		_show_startup_error("tabuleiro")
+		_show_startup_error("Não foi possível abrir o tabuleiro.")
 		return
 	while ResourceLoader.load_threaded_get_status(GAME_SCENE) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		await get_tree().process_frame
 		if _leaving or not is_inside_tree():
 			return
-	if ResourceLoader.load_threaded_get_status(GAME_SCENE) != ResourceLoader.THREAD_LOAD_LOADED:
-		_show_startup_error("tabuleiro")
-		return
 	var game_scene := ResourceLoader.load_threaded_get(GAME_SCENE) as PackedScene
 	if game_scene == null:
-		_show_startup_error("tabuleiro")
+		_show_startup_error("Não foi possível abrir o tabuleiro.")
 		return
 	_finished = true
-	_set_title("Tudo pronto.\nVamos começar!")
-	status_text.text = "Sua turma e seus desafios estão esperando."
-	stage_counter.text = "4 DE 4 ETAPAS CONCLUÍDAS"
-	hint_text.text = "Boa jornada e boas descobertas!"
+	title.text = "Tudo pronto!"
+	status_text.text = "Boa jornada, %s." % GameState.player_name
 	_update_steps()
 	_animate_progress_to(100.0)
-	await get_tree().create_timer(0.4).timeout
+	await get_tree().create_timer(0.35).timeout
 	if _leaving or not is_inside_tree():
 		return
 	SettingsManager.close_menu()
-	var scene_error := get_tree().change_scene_to_packed(game_scene)
-	if scene_error != OK:
-		_show_startup_error("tabuleiro")
+	_leaving = true
+	get_tree().change_scene_to_packed(game_scene)
 
 
 func _on_session_preparation_updated(message: String) -> void:
 	if not _busy or _leaving or _failed:
 		return
-	# O GameState valida a sala antes de criar o jogador; esta ordem não pode retroceder.
-	if message.begins_with("Validando"):
-		_set_step(0)
-	elif message.begins_with("Conectando"):
-		_set_step(1)
-	elif message.begins_with("Carregando"):
-		_set_step(2)
-	elif message.begins_with("Tudo pronto"):
-		_set_step(3)
+	for index in STEP_PREFIXES.size():
+		if message.begins_with(STEP_PREFIXES[index]):
+			_set_step(index)
+			return
 
 
 func _set_step(index: int) -> void:
 	_current_step = maxi(_current_step, index)
 	_waiting_seconds = 0.0
-	status_text.text = STEP_MESSAGES[_current_step]
-	status_text.add_theme_color_override("font_color", MUTED)
-	stage_counter.text = "ETAPA %d DE 4" % (_current_step + 1)
-	hint_text.text = "Dica: leia cada pergunta com atenção antes de escolher sua resposta."
+	status_text.text = "Etapa %d de 4 · %s" % [_current_step + 1, STEP_TITLES[_current_step]]
 	_update_steps()
-	_animate_progress_to(float(_current_step) * 25.0)
-	_reveal_current_step.call_deferred()
+	_animate_progress_to(float(_current_step) * 25.0 + 8.0)
 
 
 func _update_steps() -> void:
-	for index in range(_step_rows.size()):
+	for index in _step_labels.size():
 		var complete := _finished or index < _current_step
 		var active := not _finished and index == _current_step
-		var color := SUCCESS if complete else (INK if active else MUTED)
-		var background := Color("edf5ef") if complete else Color(0, 0, 0, 0)
-		var border := Color(0, 0, 0, 0)
-		if active:
-			background = Color("fff2d4")
-			border = Color("e8cd91")
-		if active and _failed:
-			color = ERROR
-			background = Color("fceeee")
-			border = Color("edc5c5")
-		var style := StyleBoxFlat.new()
-		style.bg_color = background
-		style.border_color = border
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(10)
-		style.content_margin_left = 10
-		style.content_margin_right = 12
-		style.content_margin_top = 7 if get_viewport_rect().size.y < 800.0 else 10
-		style.content_margin_bottom = style.content_margin_top
-		_step_rows[index].add_theme_stylebox_override("panel", style)
-		_step_numbers[index].text = "✓" if complete else ("!" if active and _failed else "%02d" % (index + 1))
-		_step_numbers[index].modulate.a = 1.0
-		_step_states[index].text = "Concluído" if complete else ("Revisar" if active and _failed else ("Agora" if active else ""))
-		for item in [_step_numbers[index], _step_labels[index], _step_states[index]]:
-			item.add_theme_color_override("font_color", color)
+		var failed := active and _failed
+		var mark := "check" if complete else ("cross" if failed else ("dot" if active else "ring"))
+		var color := UITheme.STATUS_SUCCESS if complete else (UITheme.STATUS_ERROR if failed else (UITheme.INK if active else UITheme.INK_MUTED))
+		_step_marks[index].texture = Icons.texture(mark, 48, color)
+		_step_labels[index].add_theme_color_override("font_color", color)
+		var suffix := ""
+		if complete:
+			suffix = " — concluído"
+		elif failed:
+			suffix = " — não concluído"
+		elif active:
+			suffix = " — agora"
+		_step_labels[index].text = STEP_TITLES[index] + suffix
 
 
 func _animate_progress_to(target: float) -> void:
 	_progress_target = maxf(_progress_target, target)
 	_stop_progress_tween()
-	if not SettingsManager.vfx_enabled:
+	if AccessibilityManager.is_reduced_motion():
 		progress_bar.value = _progress_target
 		return
 	_progress_tween = create_tween()
-	_progress_tween.tween_property(progress_bar, "value", _progress_target, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_progress_tween.tween_property(progress_bar, "value", _progress_target, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func _stop_progress_tween() -> void:
@@ -253,79 +234,36 @@ func _stop_progress_tween() -> void:
 		_progress_tween.kill()
 
 
-func _bar_style(color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(6)
-	return style
-
-
 func _show_startup_error(message: String) -> void:
 	_busy = false
 	_failed = true
-	_finished = false
 	_stop_progress_tween()
-	_progress_target = float(_current_step) * 25.0
 	progress_bar.value = _progress_target
-	progress_bar.add_theme_stylebox_override("fill", _bar_style(ERROR))
-	_set_title("Vamos tentar\nmais uma vez?")
-	if "nao possui perguntas" in message or "não possui perguntas" in message:
-		status_text.text = "Esta sala ainda não tem perguntas disponíveis. Avise seu professor."
-	elif _current_step == 0:
-		status_text.text = "Não foi possível acessar a sala. Confira o código e sua conexão."
-	elif _current_step == 3:
-		status_text.text = "Não foi possível abrir o tabuleiro. Tente novamente para continuar."
-	else:
-		status_text.text = "Não foi possível concluir esta etapa. Confira sua conexão e tente novamente."
-	status_text.add_theme_color_override("font_color", ERROR)
-	stage_counter.text = "PREPARAÇÃO INTERROMPIDA"
-	player_text.hide()
-	hint_text.hide()
-	divider.hide()
+	progress_bar.add_theme_stylebox_override("fill", UITheme.make_pill_style(UITheme.STATUS_ERROR, Color(0, 0, 0, 0), 0, 0))
+	title.text = "Não deu para entrar ainda"
+	status_text.text = "Etapa %d de 4 · %s" % [_current_step + 1, STEP_TITLES[_current_step]]
+	if message.is_empty():
+		message = "Algo deu errado. Toque em Tentar novamente."
+	ScreenKit.set_status(error_box, message, UITheme.STATUS_ERROR)
 	_update_steps()
 	actions.show()
-	retry_button.disabled = false
-	back_button.disabled = false
-	_focus_recovery_actions.call_deferred()
+	# Codigo errado: a acao principal e corrigir. Falha de conexao: tentar de novo.
+	var room_problem := GameState.backend_error_kind == "room"
+	retry_button.visible = not room_problem
+	back_button.text = "Corrigir o código" if room_problem else "Corrigir nome ou código"
+	UITheme.apply_button(back_button, UITheme.BUTTON_PRIMARY if room_problem else UITheme.BUTTON_SURFACE)
+	hint_text.text = "Seu nome, o código e o personagem continuam preenchidos."
+	_focus_recovery_action.call_deferred(back_button if room_problem else retry_button)
 
 
-func _focus_recovery_actions() -> void:
-	# Aguarda o novo tamanho do conteúdo para não focar um botão fora da área visível.
+func _focus_recovery_action(button: Button) -> void:
 	await get_tree().process_frame
 	if _leaving or not is_inside_tree() or not _failed:
 		return
-	# O menu global mantém o foco enquanto estiver aberto; a ação volta a ser focada ao fechar.
 	var overlay = SettingsManager.overlay
 	if overlay != null and is_instance_valid(overlay) and overlay.has_method("is_open") and overlay.is_open():
-		var callback := Callable(self, "_focus_recovery_actions")
-		if overlay.has_signal("menu_closed") and not overlay.is_connected("menu_closed", callback):
-			overlay.connect("menu_closed", callback, CONNECT_ONE_SHOT)
 		return
-	retry_button.grab_focus()
-	scroll.ensure_control_visible(actions)
-
-
-func _reveal_current_step() -> void:
-	await get_tree().process_frame
-	if _leaving or not is_inside_tree() or _failed:
-		return
-	scroll.ensure_control_visible(_step_rows[_current_step])
-
-
-func _set_title(text: String) -> void:
-	var viewport_size := get_viewport_rect().size
-	title.text = text.replace("\n", " ") if viewport_size.x < 920.0 or viewport_size.y < 800.0 else text
-
-
-func _format_room_badge(code: String) -> Dictionary:
-	var normalized := code.strip_edges().to_upper()
-	if normalized.is_empty():
-		return {"label": "SUA SALA", "tooltip": ""}
-	var visible_code := normalized if normalized.length() <= 12 else "%s…" % normalized.left(12)
-	return {
-		"label": "SALA  %s" % visible_code,
-		"tooltip": "Código completo: %s" % normalized,
-	}
+	button.grab_focus()
 
 
 func _on_retry_pressed() -> void:
@@ -338,7 +276,7 @@ func _on_back_pressed() -> void:
 		return
 	_leaving = true
 	SettingsManager.close_menu()
-	get_tree().change_scene_to_file(ENTRY_SCENE)
+	get_tree().change_scene_to_file.call_deferred(ENTRY_SCENE)
 
 
 func _process(delta: float) -> void:
@@ -346,65 +284,7 @@ func _process(delta: float) -> void:
 		return
 	_waiting_seconds += delta
 	if _waiting_seconds >= 8.0 and _current_step < 3:
-		hint_text.text = "Está demorando um pouco. Estamos aguardando a conexão com sua sala."
-	if SettingsManager.vfx_enabled:
-		_pulse_time += delta
-		_step_numbers[_current_step].modulate.a = 0.78 + 0.22 * sin(_pulse_time * 3.0)
-
-
-func _on_settings_changed() -> void:
-	if not SettingsManager.vfx_enabled:
-		if _entrance_tween != null and _entrance_tween.is_valid():
-			_entrance_tween.kill()
-		card.modulate.a = 1.0
-		_stop_progress_tween()
-		progress_bar.value = _progress_target
-		for number in _step_numbers:
-			number.modulate.a = 1.0
-
-
-func _on_font_scale_changed(_value: float) -> void:
-	_update_responsive_layout()
-
-
-func _update_responsive_layout() -> void:
-	var viewport_size := get_viewport_rect().size
-	var compact := viewport_size.x < 920.0
-	var short_window := viewport_size.y < 800.0
-	var padding := 20 if compact or short_window else 40
-	# Em telas estreitas, a engrenagem fica numa faixa inferior reservada.
-	var side_margin := 16 if compact else 40
-	safe_area.add_theme_constant_override("margin_left", side_margin)
-	safe_area.add_theme_constant_override("margin_right", side_margin)
-	safe_area.add_theme_constant_override("margin_top", 20 if compact else 32)
-	safe_area.add_theme_constant_override("margin_bottom", int(SettingsButtonLayout.CONTENT_SAFE_MARGIN) if compact else 32)
-	var available_width := viewport_size.x - float(side_margin * 2) - 12.0
-	if not compact:
-		available_width = SettingsButtonLayout.fit_centered_content_width(viewport_size.x, 1100.0)
-	card.custom_minimum_size.x = minf(1100.0, maxf(240.0, available_width))
-	columns.vertical = compact
-	hero_content.vertical = not compact
-	hero_panel.custom_minimum_size.x = 0.0 if compact else (280.0 if short_window else 340.0)
-	hero_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
-	hero_logo.visible = not compact
-	hero_title.text = "Aprender é\numa aventura." if not compact else "Aprender é uma aventura."
-	hero_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if compact else HORIZONTAL_ALIGNMENT_CENTER
-	character_name.horizontal_alignment = hero_title.horizontal_alignment
-	avatar_stage.custom_minimum_size = Vector2(68, 76) if compact else Vector2(0, 192 if short_window else 256)
-	hero_logo.custom_minimum_size.y = 110.0 if short_window else 135.0
-	avatar_stage.size_flags_horizontal = Control.SIZE_FILL if compact else Control.SIZE_EXPAND_FILL
-	avatar_stage.size_flags_vertical = Control.SIZE_FILL if compact else Control.SIZE_EXPAND_FILL
-	for edge in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		content_margin.add_theme_constant_override(edge, padding)
-		hero_margin.add_theme_constant_override(edge, 16 if compact else 28)
-	actions.vertical = viewport_size.x < 600.0
-	content.add_theme_constant_override("separation", 12 if short_window else 16)
-	UITheme.apply_title(title, 30 if compact or short_window else 38, INK)
-	UITheme.apply_title(hero_title, 19 if compact else 25, Color("fff5da"))
-	_set_title("Vamos tentar\nmais uma vez?" if _failed else ("Tudo pronto.\nVamos começar!" if _finished else "Preparando\nsua jornada"))
-	_update_steps()
-	if _failed:
-		_focus_recovery_actions.call_deferred()
+		hint_text.text = "Está demorando mais que o normal. Continuamos tentando falar com o servidor."
 
 
 func _exit_tree() -> void:
@@ -412,7 +292,3 @@ func _exit_tree() -> void:
 	_stop_progress_tween()
 	if GameState.session_preparation_updated.is_connected(_on_session_preparation_updated):
 		GameState.session_preparation_updated.disconnect(_on_session_preparation_updated)
-	if SettingsManager.settings_changed.is_connected(_on_settings_changed):
-		SettingsManager.settings_changed.disconnect(_on_settings_changed)
-	if SettingsManager.font_scale_changed.is_connected(_on_font_scale_changed):
-		SettingsManager.font_scale_changed.disconnect(_on_font_scale_changed)

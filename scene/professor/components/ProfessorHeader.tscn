@@ -10,7 +10,7 @@ theme_override_constants/margin_top = 18
 theme_override_constants/margin_right = 20
 theme_override_constants/margin_bottom = 18
 
-[node name="HeaderLayout" type="HBoxContainer" parent="Margin" unique_id=1294728996]
+[node name="HeaderLayout" type="BoxContainer" parent="Margin" unique_id=1294728996]
 layout_mode = 2
 theme_override_constants/separation = 16
 

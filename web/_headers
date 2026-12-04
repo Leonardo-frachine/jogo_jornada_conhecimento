@@ -1,0 +1,13 @@
+# Cabecalhos do Cloudflare Pages para a versao Web.
+# Paginas e service worker sempre revalidam para que uma nova versao chegue logo.
+/
+  Cache-Control: no-cache
+/*.html
+  Cache-Control: no-cache
+/*.service.worker.js
+  Cache-Control: no-cache
+/*.manifest.json
+  Cache-Control: no-cache
+# Os demais arquivos levam a versao no nome (jornada-<versao>.*) e podem ficar em cache.
+/jornada-*
+  Cache-Control: public, max-age=31536000, immutable

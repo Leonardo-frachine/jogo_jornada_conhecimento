@@ -4,6 +4,7 @@ extends Node
 # Nenhuma tela deve montar respostas de erro brutas por conta propria.
 const DEFAULT_BASE_URL := "https://api.nathanmariotto.com.br" # Backend local padrao
 const BASE_URL_SETTING := "application/config/api_base_url"
+const TEST_BASE_URL_SETTING := "application/config/api_base_url_teste_local"
 const REQUEST_TIMEOUT_SECONDS := 10.0
 const IMPORT_REQUEST_TIMEOUT_SECONDS := 30.0
 const AI_REQUEST_TIMEOUT_SECONDS := 45.0
@@ -142,14 +143,18 @@ func import_questions_spreadsheet(file_path: String, sala_id: int) -> Dictionary
 
 	var content: PackedByteArray = file.get_buffer(file.get_length())
 	file.close()
+	return await import_questions_spreadsheet_bytes(file_path.get_file(), content, sala_id)
 
+func import_questions_spreadsheet_bytes(file_name: String, content: PackedByteArray, sala_id: int) -> Dictionary:
+	if file_name.get_extension().to_lower() not in ["csv", "xlsx"]:
+		return _error_response(0, "Selecione um arquivo .csv ou .xlsx.")
 	# Upload vazio nao e uma planilha valida e economiza uma requisicao ao backend.
 	if content.is_empty():
 		return _error_response(0, "O arquivo selecionado esta vazio.")
 
 	return await _request_json(HTTPClient.METHOD_POST, "/perguntas/importar-planilha", {
 		"salaId": sala_id,
-		"fileName": file_path.get_file(),
+		"fileName": file_name,
 		"contentBase64": Marshalls.raw_to_base64(content),
 	}, IMPORT_REQUEST_TIMEOUT_SECONDS)
 
@@ -193,11 +198,11 @@ func _request_json(method: HTTPClient.Method, path: String, payload: Variant = n
 
 	var headers: PackedStringArray = PackedStringArray([
 		"Accept: application/json",
-		"Content-Type: application/json",
 	])
 	var body: String = ""
 	# GETs sem payload mantem corpo vazio; demais chamadas serializam JSON.
 	if payload != null:
+		headers.append("Content-Type: application/json")
 		body = JSON.stringify(payload)
 
 	var error: int = request.request(_build_url(path), headers, method, body)
@@ -283,6 +288,9 @@ func _build_url(path: String) -> String:
 	return "%s%s" % [base_url, normalized_path]
 
 func _load_base_url() -> String:
+	# A exportacao "Web (teste local)" usa a API local de testes, nunca a de producao.
+	if OS.has_feature("teste_local"):
+		return _normalize_base_url(str(ProjectSettings.get_setting(TEST_BASE_URL_SETTING, "http://127.0.0.1:3100")))
 	var configured_value: Variant = ProjectSettings.get_setting(BASE_URL_SETTING, DEFAULT_BASE_URL)
 	return _normalize_base_url(str(configured_value))
 

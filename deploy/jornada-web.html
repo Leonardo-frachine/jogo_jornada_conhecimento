@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142a20">
+  <title>$GODOT_PROJECT_NAME</title>
+  $GODOT_HEAD_INCLUDE
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; overflow: hidden; background: #142a20; color: #fff9e8; }
+    #canvas { display: block; outline: none; touch-action: none; }
+    .screen {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 1rem;
+      padding: 1.5rem;
+      text-align: center;
+      background: radial-gradient(ellipse at top, #285740, #142a20 70%);
+    }
+    [hidden], #rotate, #portrait-hint { display: none; }
+    h1 { font-size: clamp(1.65rem, 5vw, 2.8rem); margin: 0; }
+    p { max-width: 32rem; margin: 0; line-height: 1.5; }
+    #logo { width: 5rem; height: 5rem; object-fit: contain; }
+    button {
+      min-height: 48px;
+      padding: .65rem 1.5rem;
+      border: 0;
+      border-radius: .75rem;
+      background: #f6d16b;
+      color: #142a20;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    progress { width: min(76vw, 19rem); accent-color: #f6d16b; }
+    dialog {
+      width: min(24rem, 80vw);
+      padding: 1.5rem;
+      border: 1px solid #a98b43;
+      border-radius: 1rem;
+      background: #142a20;
+      color: #fff9e8;
+    }
+    dialog::backdrop { background: #101810b0; }
+    dialog h2 { margin: 0 0 .5rem; }
+    dialog input { display: block; width: 100%; margin: 1rem 0; font: inherit; }
+    dialog input::file-selector-button {
+      min-height: 44px;
+      margin-right: .65rem;
+      font: inherit;
+      cursor: pointer;
+    }
+    @media (orientation: portrait) and (pointer: coarse) {
+      #start { display: none; }
+      #portrait-hint { display: block; }
+      #rotate:not([hidden]) { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Jornada do Conhecimento"></canvas>
+  <main class="screen" id="launch">
+    <img id="logo" alt="">
+    <h1>Jornada do Conhecimento</h1>
+    <button id="start" type="button">Abrir jogo</button>
+    <p id="portrait-hint">Vire o dispositivo para jogar na horizontal.</p>
+    <progress id="progress" aria-label="Carregando jogo" hidden></progress>
+    <p id="status" role="status"></p>
+    <noscript>Ative o JavaScript para abrir o jogo.</noscript>
+  </main>
+  <div class="screen" id="rotate" role="status" hidden>
+    <p>Vire o dispositivo para continuar na horizontal.</p>
+  </div>
+  <dialog id="spreadsheet-picker" aria-labelledby="spreadsheet-title">
+    <h2 id="spreadsheet-title">Importar planilha</h2>
+    <p>Escolha um arquivo CSV ou XLSX.</p>
+    <input id="spreadsheet-file" type="file" accept=".csv,.xlsx" aria-label="Planilha de perguntas">
+    <button id="spreadsheet-cancel" type="button">Cancelar</button>
+  </dialog>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const config = $GODOT_CONFIG;
+    const launch = document.getElementById('launch');
+    const start = document.getElementById('start');
+    const progress = document.getElementById('progress');
+    const status = document.getElementById('status');
+    const canvas = document.getElementById('canvas');
+    document.getElementById('logo').src = config.executable + '.icon.png';
+
+    function showError(message) {
+      start.hidden = true;
+      progress.hidden = true;
+      status.textContent = message;
+    }
+
+    function checkPageRequirements() {
+      if (!window.isSecureContext) {
+        return 'Abra o jogo pelo endereço HTTPS.';
+      }
+      if (typeof WebAssembly !== 'object') {
+        return 'O navegador não disponibilizou o WebAssembly. Atualize o navegador para abrir o jogo.';
+      }
+      if (typeof Engine !== 'function') {
+        return 'O arquivo de inicialização não carregou. Recarregue a página.';
+      }
+      if (!Engine.isFetchAvailable()) {
+        return 'O navegador não permite carregar os arquivos do jogo. Atualize o navegador.';
+      }
+      if ($GODOT_THREADS_ENABLED && (!window.crossOriginIsolated || typeof SharedArrayBuffer !== 'function')) {
+        return 'A hospedagem precisa habilitar o isolamento de origem para iniciar o jogo.';
+      }
+      return '';
+    }
+
+    function canUseWebGL2() {
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 1;
+        probe.height = 1;
+        const context = probe.getContext('webgl2', { antialias: false, alpha: false });
+        if (!context || context.isContextLost()) return false;
+        context.getExtension('WEBGL_lose_context')?.loseContext();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    const requirementMessage = checkPageRequirements();
+    if (requirementMessage) showError(requirementMessage);
+
+    start.addEventListener('click', async () => {
+      // Crie o contexto de teste após o toque, quando o navegador já estiver exibindo a página.
+      if (!canUseWebGL2()) {
+        status.textContent = 'O navegador não conseguiu iniciar o WebGL 2. Toque em Tentar novamente.';
+        start.textContent = 'Tentar novamente';
+        return;
+      }
+
+      start.hidden = true;
+      progress.hidden = false;
+      status.textContent = 'Carregando o jogo…';
+      try {
+        const engine = new Engine(config);
+        await engine.startGame({
+          canvas,
+          onProgress(loaded, total) {
+            if (total > 0) {
+              progress.max = total;
+              progress.value = loaded;
+            }
+          },
+        });
+        launch.hidden = true;
+        document.getElementById('rotate').hidden = false;
+        canvas.focus();
+      } catch (error) {
+        console.error(error);
+        showError('Não foi possível carregar o jogo. Recarregue a página para tentar novamente.');
+      }
+    });
+
+    const picker = document.getElementById('spreadsheet-picker');
+    const spreadsheet = document.getElementById('spreadsheet-file');
+    let onSpreadsheet = null;
+
+    window.jornadaChooseSpreadsheet = (done) => {
+      onSpreadsheet = done;
+      spreadsheet.value = '';
+      picker.showModal();
+    };
+
+    function finishSpreadsheet(...result) {
+      const done = onSpreadsheet;
+      onSpreadsheet = null;
+      picker.close();
+      canvas.focus();
+      done(...result);
+    }
+
+    picker.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finishSpreadsheet('cancel');
+    });
+    document.getElementById('spreadsheet-cancel').addEventListener('click', () => {
+      finishSpreadsheet('cancel');
+    });
+    spreadsheet.addEventListener('change', async () => {
+      const file = spreadsheet.files[0];
+      if (!file) return;
+
+      const pending = onSpreadsheet;
+      let content;
+      try {
+        content = await file.arrayBuffer();
+      } catch {
+        if (onSpreadsheet === pending) finishSpreadsheet('error');
+        return;
+      }
+      if (onSpreadsheet === pending) finishSpreadsheet('selected', file.name, content);
+    });
+  </script>
+</body>
+</html>

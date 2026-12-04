@@ -73,16 +73,76 @@ func _ready() -> void:
 	call_deferred("_update_panel_bounds")
 
 func _apply_visual_refresh() -> void:
-	# Reestiliza cada opcao de fonte de acordo com seu estado selecionado.
-	UITheme.apply_overlay_panel(panel)
+	# Mesmo visual das outras telas: cartao claro, secoes em tom de papel, texto escuro.
+	panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.SURFACE, UITheme.RADIUS_L, UITheme.SPACE_L))
 	UITheme.apply_font_tree(panel)
-	UITheme.apply_title(title_label, 30, title_label.get_theme_color("font_color"))
-	UITheme.apply_button(reset_button, UITheme.BUTTON_SURFACE, 17)
-	UITheme.apply_button(exit_button, UITheme.BUTTON_DANGER, 17)
-	UITheme.apply_button(close_button, UITheme.BUTTON_DANGER, 17)
+	UITheme.apply_title(title_label, UITheme.TEXT_TITLE, UITheme.INK)
+	var header := get_node_or_null("Root/CenterContainer/Panel/Margin/VBox/Header") as PanelContainer
+	if header != null:
+		header.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		header.custom_minimum_size.y = 0
+	var margin := get_node_or_null("Root/CenterContainer/Panel/Margin") as MarginContainer
+	if margin != null:
+		for side in ["left", "top", "right", "bottom"]:
+			margin.add_theme_constant_override("margin_" + side, 0)
+	for section_path in ["AudioSection", "TogglesSection"]:
+		var section := get_node_or_null("Root/CenterContainer/Panel/Margin/VBox/Scroll/Content/" + section_path) as PanelContainer
+		if section != null:
+			section.add_theme_stylebox_override("panel", UITheme.make_inset_style(UITheme.SURFACE_ALT, UITheme.RADIUS_M, 0))
+	var texts := {
+		"MasterText": "Volume geral", "SfxText": "Efeitos sonoros", "MusicText": "Música",
+		"VfxText": "Animações e efeitos", "SubtitleText": "Legendas", "FontScaleText": "Tamanho do texto",
+	}
+	for label in panel.find_children("*", "Label", true, false):
+		var text_label := label as Label
+		if texts.has(String(text_label.name)):
+			text_label.text = texts[String(text_label.name)]
+		if text_label != title_label:
+			UITheme.apply_body_font(text_label, UITheme.TEXT_BODY, UITheme.INK)
+			text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for value_label in [master_value, sfx_value]:
+		if value_label != null:
+			value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	reset_button.text = "Restaurar padrão"
+	exit_button.text = "Sair para o início"
+	close_button.text = "Fechar"
+	UITheme.apply_button(reset_button, UITheme.BUTTON_SURFACE, UITheme.TEXT_BODY - 2)
+	UITheme.apply_button(exit_button, UITheme.BUTTON_DANGER, UITheme.TEXT_BODY - 2)
+	UITheme.apply_button(close_button, UITheme.BUTTON_PRIMARY, UITheme.TEXT_BODY - 2)
+	Icons.set_button_icon(reset_button, "refresh", UITheme.INK, 20)
+	Icons.set_button_icon(exit_button, "logout", UITheme.TEXT_INVERSE, 20)
+	Icons.set_button_icon(close_button, "close", UITheme.INK, 20)
+	_wrap_footer()
+	var scroll := get_node_or_null("Root/CenterContainer/Panel/Margin/VBox/Scroll") as ScrollContainer
+	if scroll != null:
+		scroll.custom_minimum_size.y = 0
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	# Reaplica o visual ligado/desligado de cada opcao de escala.
 	for button in font_scale_buttons:
 		UITheme.apply_toggle_button(button, button.button_pressed, 16)
+
+func _wrap_footer() -> void:
+	var footer := get_node_or_null("Root/CenterContainer/Panel/Margin/VBox/Footer")
+	if footer == null or footer is HFlowContainer:
+		return
+	var flow := HFlowContainer.new()
+	flow.name = "Footer"
+	flow.alignment = FlowContainer.ALIGNMENT_END
+	flow.add_theme_constant_override("h_separation", UITheme.SPACE_S)
+	flow.add_theme_constant_override("v_separation", UITheme.SPACE_S)
+	var holder := footer.get_parent()
+	var index := footer.get_index()
+	for child in footer.get_children():
+		footer.remove_child(child)
+		if child is Control:
+			(child as Control).custom_minimum_size.x = 0
+			(child as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		flow.add_child(child)
+	holder.remove_child(footer)
+	footer.queue_free()
+	holder.add_child(flow)
+	holder.move_child(flow, index)
 
 func _cache_controls() -> void:
 	master_slider = get_node_or_null("Root/CenterContainer/Panel/Margin/VBox/Scroll/Content/AudioSection/Margin/Rows/MasterRow/MasterSlider")
@@ -139,9 +199,9 @@ func _create_missing_controls_if_needed() -> void:
 
 func _create_font_scale_row(rows: VBoxContainer, reference_label: Label) -> void:
 	# Constroi uma unica linha com label e opcoes mutuamente exclusivas.
-	var row := HBoxContainer.new()
+	var row := VBoxContainer.new()
 	row.name = "FontScaleRow"
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 8)
 	rows.add_child(row)
 
 	var label := Label.new()
@@ -158,12 +218,14 @@ func _create_font_scale_row(rows: VBoxContainer, reference_label: Label) -> void
 	var options := HBoxContainer.new()
 	options.name = "FontScaleOptions"
 	options.add_theme_constant_override("separation", 6)
+	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(options)
 	font_scale_group = ButtonGroup.new()
 	# Cada escala homologada ganha um botao ligado ao mesmo ButtonGroup.
 	for scale_value in FONT_SCALE_OPTIONS:
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(96, 40)
+		button.custom_minimum_size = Vector2(0, 48)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.toggle_mode = true
 		button.button_group = font_scale_group
 		button.text = "%d%%" % roundi(scale_value * 100.0)
@@ -247,6 +309,14 @@ func open() -> void:
 	_refresh_ui()
 	menu_opened.emit()
 
+	if _reduced_motion():
+		root.modulate = Color.WHITE
+		panel.scale = Vector2.ONE
+		animating = false
+		if master_slider != null:
+			master_slider.grab_focus()
+		return
+
 	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(root, "modulate", Color(1, 1, 1, 1), 0.18)
 	tween.parallel().tween_property(panel, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -264,6 +334,13 @@ func close() -> void:
 
 	opened = false
 	animating = true
+
+	if _reduced_motion():
+		root.visible = false
+		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		animating = false
+		menu_closed.emit()
+		return
 
 	var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tween.tween_property(root, "modulate", Color(1, 1, 1, 0), 0.12)
@@ -288,12 +365,16 @@ func _refresh_ui() -> void:
 
 	master_value.text = "%d%%" % roundi(settings_manager.master_volume * 100.0)
 	sfx_value.text = "%d%%" % roundi(settings_manager.sfx_volume * 100.0)
-	music_toggle.text = "ON" if settings_manager.music_enabled else "OFF"
-	vfx_toggle.text = "ON" if settings_manager.vfx_enabled else "OFF"
-	subtitle_toggle.text = "ON" if settings_manager.subtitles_enabled else "OFF"
+	music_toggle.text = "Ligada" if settings_manager.music_enabled else "Desligada"
+	vfx_toggle.text = "Ligadas" if settings_manager.vfx_enabled else "Desligadas"
+	subtitle_toggle.text = "Ligadas" if settings_manager.subtitles_enabled else "Desligadas"
 	UITheme.apply_toggle_button(music_toggle, settings_manager.music_enabled, 16)
 	UITheme.apply_toggle_button(vfx_toggle, settings_manager.vfx_enabled, 16)
 	UITheme.apply_toggle_button(subtitle_toggle, settings_manager.subtitles_enabled, 16)
+	# Estado por extenso em uma linha ("Ligadas"/"Desligadas"), com largura pelo texto.
+	for toggle in [music_toggle, vfx_toggle, subtitle_toggle]:
+		toggle.autowrap_mode = TextServer.AUTOWRAP_OFF
+		toggle.custom_minimum_size.x = 120
 	# Marca a opcao de fonte correspondente e atualiza seu estilo visual.
 	for index in range(font_scale_buttons.size()):
 		var selected := is_equal_approx(settings_manager.font_scale, FONT_SCALE_OPTIONS[index])
@@ -365,8 +446,21 @@ func _update_panel_bounds() -> void:
 		return
 
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var target_width: float = minf(panel_base_size.x, maxf(420.0, viewport_size.x - 72.0))
-	var target_height: float = minf(panel_base_size.y, maxf(420.0, viewport_size.y - 64.0))
+	var side_margin := 24.0 if viewport_size.x < 560.0 else 72.0
+	var top_margin := 24.0 if viewport_size.y < 600.0 else 64.0
+	var target_width: float = minf(panel_base_size.x, maxf(280.0, viewport_size.x - side_margin))
+	var target_height: float = minf(panel_base_size.y, maxf(280.0, viewport_size.y - top_margin))
+	var panel_style := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if panel_style != null:
+		var pad := UITheme.SPACE_M if viewport_size.x < 560.0 else UITheme.SPACE_L
+		panel_style.content_margin_left = pad
+		panel_style.content_margin_right = pad
+		panel_style.content_margin_top = pad
+		panel_style.content_margin_bottom = pad
+	for text_name in ["MasterText", "SfxText"]:
+		var row_label := panel.find_child(text_name, true, false) as Label
+		if row_label != null:
+			row_label.custom_minimum_size.x = 104.0 if viewport_size.x < 560.0 else 150.0
 	panel.custom_minimum_size = Vector2(target_width, target_height)
 	panel.pivot_offset = panel.custom_minimum_size * 0.5
 
@@ -374,12 +468,18 @@ func _update_panel_bounds() -> void:
 	if opened and not animating:
 		panel.scale = Vector2.ONE
 
+func _reduced_motion() -> bool:
+	var accessibility := get_node_or_null("/root/AccessibilityManager")
+	return accessibility != null and accessibility.has_method("is_reduced_motion") and accessibility.is_reduced_motion()
+
 func _bind_feedback(control: Control) -> void:
 	# Controles opcionais sem instancia nao recebem sinais de hover.
 	if control == null:
 		return
 
 	control.mouse_entered.connect(func() -> void:
+		if _reduced_motion():
+			return
 		var tween := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		tween.tween_property(control, "scale", Vector2(1.03, 1.03), 0.08)
 	)

@@ -108,7 +108,7 @@ theme_override_constants/separation = 10
 
 [node name="DashboardHeroTitle" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardHeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
-text = "Visao geral da sala"
+text = "Visão geral da sala"
 
 [node name="DashboardHeroDescription" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardHeroCard/HeroMargin/HeroVBox"]
 layout_mode = 2
@@ -146,7 +146,7 @@ theme_override_constants/separation = 10
 
 [node name="TituloMaterias" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelMaterias/MateriasMargin/MateriasVBox"]
 layout_mode = 2
-text = "Desempenho por materia"
+text = "Desempenho por matéria"
 
 [node name="DescricaoMaterias" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelMaterias/MateriasMargin/MateriasVBox"]
 layout_mode = 2
@@ -179,7 +179,7 @@ text = "Distribuicao por dificuldade"
 [node name="DescricaoDificuldades" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelDificuldades/DificuldadesMargin/DificuldadesVBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Veja em quais niveis a sala acerta mais e onde precisa de reforco."
+text = "Veja em quais niveis a sala acerta mais e onde precisa de reforço."
 
 [node name="ListaDificuldades" type="VBoxContainer" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardBodyGrid/PainelDificuldades/DificuldadesMargin/DificuldadesVBox"]
 layout_mode = 2
@@ -250,12 +250,12 @@ text = "Sala ativa: nenhuma"
 
 [node name="SalaCodigoDashboard" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardSecondaryGrid/PainelSala/SalaMargin/SalaVBox"]
 layout_mode = 2
-text = "Codigo: --"
+text = "Código: --"
 
 [node name="InputNomeSala" type="LineEdit" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardSecondaryGrid/PainelSala/SalaMargin/SalaVBox"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-placeholder_text = "Ex.: 7 Ano B - Matematica"
+placeholder_text = "Ex.: 7 Ano B - Matemática"
 
 [node name="AcoesSala" type="GridContainer" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/DashboardSecondaryGrid/PainelSala/SalaMargin/SalaVBox"]
 layout_mode = 2
@@ -300,7 +300,7 @@ text = "Ranking geral da sala"
 [node name="RankingFinalDescription" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/RankingFinalPanel/RankingFinalMargin/RankingFinalVBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Classificacao por pontuacao somente entre alunos com partida oficialmente finalizada."
+text = "Classificacao por pontuação somente entre alunos com partida oficialmente finalizada."
 
 [node name="RankingFinalSummary" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/DashboardPage/RankingFinalPanel/RankingFinalMargin/RankingFinalVBox"]
 layout_mode = 2
@@ -371,7 +371,7 @@ text = "Dados da sala"
 [node name="DescricaoSalaCardGerenciar" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Use esta area para criar uma nova sala, revisar a turma atualmente ativa e manter a lista de salas sincronizada com o restante do painel."
+text = "Use esta área para criar uma nova sala, revisar a turma atualmente ativa e manter a lista de salas sincronizada com o restante do painel."
 
 [node name="SalaAtualInfo" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox"]
 layout_mode = 2
@@ -379,12 +379,12 @@ text = "Sala ativa: nenhuma"
 
 [node name="SalaCodigoInfo" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox"]
 layout_mode = 2
-text = "Codigo: --"
+text = "Código: --"
 
 [node name="InputNomeSalaGerenciar" type="LineEdit" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-placeholder_text = "Ex.: 7 Ano B - Matematica"
+placeholder_text = "Ex.: 7 Ano B - Matemática"
 
 [node name="AcoesSalaGerenciar" type="GridContainer" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerenciarSalaPage/GerenciarSalaGrid/PainelSalaGerenciar/SalaGerenciarMargin/SalaGerenciarVBox"]
 layout_mode = 2
@@ -435,7 +435,7 @@ text = "Acompanhamento da turma"
 [node name="ResumoAcompanhamento" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/AcompanhamentoPage/AcompanhamentoHero/AcompanhamentoHeroMargin/AcompanhamentoHeroVBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "O progresso dos alunos sera exibido aqui."
+text = "O progresso dos alunos será exibido aqui."
 
 [node name="AcompanhamentoActions" type="HBoxContainer" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/AcompanhamentoPage/AcompanhamentoHero/AcompanhamentoHeroMargin/AcompanhamentoHeroVBox"]
 layout_mode = 2
@@ -494,7 +494,7 @@ text = "Banco de perguntas"
 [node name="ResumoBancoPerguntas" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/BancoPerguntasPage/PerguntasHeaderCard/PerguntasHeaderMargin/PerguntasHeaderVBox/PerguntasHeaderTop/PerguntasTituloBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "As perguntas cadastradas aparecerao aqui."
+text = "As perguntas cadastradas aparecerão aqui."
 
 [node name="PerguntasContador" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/BancoPerguntasPage/PerguntasHeaderCard/PerguntasHeaderMargin/PerguntasHeaderVBox/PerguntasHeaderTop"]
 layout_mode = 2
@@ -547,7 +547,7 @@ columns = 3
 [node name="InputBuscaPerguntas" type="LineEdit" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/BancoPerguntasPage/PerguntasFiltersCard/PerguntasFiltersMargin/PerguntasFiltersGrid"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-placeholder_text = "Buscar por titulo, enunciado ou materia"
+placeholder_text = "Buscar por título, enunciado ou matéria"
 
 [node name="FiltroMateriaPerguntas" type="OptionButton" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/BancoPerguntasPage/PerguntasFiltersCard/PerguntasFiltersMargin/PerguntasFiltersGrid"]
 custom_minimum_size = Vector2(0, 44)
@@ -589,7 +589,7 @@ text = "Importar perguntas por planilha"
 [node name="DescricaoImportar" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/ImportarPerguntasPage/ImportarIntroCard/ImportarIntroMargin/ImportarIntroVBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "Envie um arquivo .csv ou .xlsx com as colunas esperadas para preencher o banco de perguntas de forma mais rapida."
+text = "Envie um arquivo .csv ou .xlsx com as colunas esperadas para preencher o banco de perguntas de forma mais rápida."
 
 [node name="ImportRoomSelector" type="OptionButton" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/ImportarPerguntasPage/ImportarIntroCard/ImportarIntroMargin/ImportarIntroVBox"]
 custom_minimum_size = Vector2(0, 44)
@@ -708,7 +708,7 @@ text = "Gerar perguntas com IA"
 [node name="DescricaoIa" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaIntroCard/IaIntroMargin/IaIntroVBox"]
 layout_mode = 2
 autowrap_mode = 3
-text = "A geracao passa pelo backend. Revise o conteudo gerado antes de salvar no banco oficial."
+text = "A geração passa pelo backend. Revise o conteúdo gerado antes de salvar no banco oficial."
 
 [node name="IaLabelFeedback" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaIntroCard/IaIntroMargin/IaIntroVBox"]
 layout_mode = 2
@@ -759,7 +759,7 @@ placeholder_text = "Tema"
 [node name="IaMateriaLabel" type="Label" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaFormCard/IaFormMargin/IaFormGrid"]
 custom_minimum_size = Vector2(190, 44)
 layout_mode = 2
-text = "Materia *"
+text = "Matéria *"
 vertical_alignment = 1
 
 [node name="IaMateriaInput" type="LineEdit" parent="SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaFormCard/IaFormMargin/IaFormGrid"]
