@@ -4,8 +4,8 @@ A versão Web (HTML5/WebAssembly) é gerada a partir deste repositório e public
 **https://jornadadoconhecimento.app.br**. O build exportado **não é versionado** (`/build/` está no
 `.gitignore`): ele é gerado a cada publicação.
 
-> Este repositório centraliza o que antes estava em `Mariott0/jornada-web` (build publicado),
-> `Mariott0/jornada-web-claude` (scripts do servidor) e `Mariott0/jornada-api` (API, em `jornada-api/`).
+> Este repositório centraliza o que antes estava em `Mariott0/jornada-web` (build publicado)
+> e `Mariott0/jornada-api` (API, em `jornada-api/`).
 
 ## Arquivos envolvidos
 
@@ -16,7 +16,6 @@ A versão Web (HTML5/WebAssembly) é gerada a partir deste repositório e public
 | `web/offline.html` | Página exibida pelo PWA sem conexão |
 | `web/_headers` | Cabeçalhos de cache usados pelo Cloudflare Pages |
 | `.github/workflows/web.yml` | Exporta pelo Godot e publica no Cloudflare Pages |
-| `deploy/termux/` | Alternativa: servidor estático próprio atrás de um Cloudflare Tunnel |
 
 ## Publicação automática (GitHub Actions + Cloudflare Pages)
 
@@ -49,24 +48,3 @@ godot --headless --path . --export-release "Web" build/web/index.html
 
 O preset **Web (teste local)** gera em `build/web-teste/` com a feature `teste_local`.
 A página só inicia em contexto seguro (HTTPS ou `localhost`).
-
-## Alternativa: servidor próprio (Termux/Linux atrás de Cloudflare Tunnel)
-
-```
-Navegador ──HTTPS──> Cloudflare ──túnel──> 127.0.0.1:8090 (deploy/termux/serve.py)
-```
-
-- Pasta no servidor: `~/jornada-web/`
-  - `releases/<data-hora>/` — uma pasta por versão; `current` → link para a ativa
-  - `serve.py` — copiado de `deploy/termux/serve.py` (porta via `JORNADA_WEB_PORT`, padrão 8090)
-- Serviço runit (Termux): copiar `deploy/termux/runit/` para `$PREFIX/var/service/jornada-web/`
-  e usar `sv status|restart jornada-web`.
-
-Publicar uma versão:
-
-```bash
-REL=$(date +%Y%m%d-%H%M%S)
-ssh -p 8022 <usuario>@<servidor> "mkdir -p ~/jornada-web/releases/$REL"
-scp -P 8022 build/web/* <usuario>@<servidor>:jornada-web/releases/$REL/
-ssh -p 8022 <usuario>@<servidor> "cd ~/jornada-web && ln -sfn releases/$REL current"
-```
