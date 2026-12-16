@@ -48,7 +48,9 @@ const CHALLENGE_HOUSE_TEXTURE := preload("res://imagens/chao/challenge_house.png
 const CHALLENGE_HOUSE_SPRITE_SCALE := Vector2(0.075, 0.075)
 const CHALLENGE_HOUSES: Array[int] = [5, 10, 15, 20, 25]
 const CHALLENGE_COLOR := Color(0.92, 0.22, 0.18, 1.0)
-const ROOM_PLAYERS_REFRESH_SECONDS := 3.0
+# 8 s reduz a carga do servidor (~0,33 -> ~0,13 req/s por aluno); a propria jogada atualiza na hora.
+# No navegador, aba em segundo plano para o loop do Godot, entao o polling pausa sozinho.
+const ROOM_PLAYERS_REFRESH_SECONDS := 8.0
 const REMOTE_PLAYER_TEXTURE_PATHS: Array[String] = [
 	"res://imagens/personagens_animais/cachorro.png",
 	"res://imagens/personagens_animais/leao.png",

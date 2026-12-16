@@ -214,7 +214,7 @@ func _on_botao_acao_pressed() -> void:
 		_show_status("A API nao retornou os dados do professor.", STATUS_ERROR)
 		return
 
-	ProfessorSession.start_session(professor)
+	ProfessorSession.start_session(professor, str(payload.get("token", "")))
 	_show_status(payload.get("mensagem", "Acesso liberado com sucesso."), STATUS_OK)
 	await get_tree().create_timer(0.35).timeout
 	get_tree().change_scene_to_file("res://scene/painel_professor.tscn")

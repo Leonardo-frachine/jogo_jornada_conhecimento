@@ -47,7 +47,7 @@ const STUDENT_STATUS_INICIADO := "iniciado"
 const STUDENT_STATUS_JOGANDO := "jogando"
 const STUDENT_STATUS_FINALIZADO := "finalizado"
 const STUDENT_TOTAL_BOARD_HOUSES := 28
-const DASHBOARD_AUTO_REFRESH_SECONDS := 5.0
+const DASHBOARD_AUTO_REFRESH_SECONDS := 10.0
 
 const PAGE_META := {
 	VIEW_DASHBOARD: {
@@ -260,7 +260,7 @@ func _exit_tree() -> void:
 	_stop_dashboard_auto_refresh()
 
 func _setup_dashboard_auto_refresh() -> void:
-	# Reutiliza o timer existente para nao duplicar atualizacoes a cada cinco segundos.
+	# Reutiliza o timer existente para nao duplicar atualizacoes periodicas.
 	if dashboard_refresh_timer != null and is_instance_valid(dashboard_refresh_timer):
 		return
 
