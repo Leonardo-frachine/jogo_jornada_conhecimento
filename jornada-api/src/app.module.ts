@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
 import { createDatabaseOptions } from './database/database.config';
 import { JogadoresModule } from './jogadores/jogadores.module';
 import { PerguntasModule } from './perguntas/perguntas.module';
@@ -14,6 +15,7 @@ import { RelatoriosModule } from './relatorios/relatorios.module';
   // Inicializa o banco antes dos modulos que dependem de repositorios TypeORM.
   imports: [
     TypeOrmModule.forRoot(createDatabaseOptions()),
+    AuthModule,
     JogadoresModule,
     PerguntasModule,
     ProgressoModule,

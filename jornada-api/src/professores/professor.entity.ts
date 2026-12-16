@@ -24,6 +24,10 @@ export class Professor {
   @Column()
   senhaHash: string;
 
+  // "professor" ou "admin". Administradores so sao criados pelo comando admin:promover.
+  @Column({ default: 'professor' })
+  papel: string;
+
   @OneToMany(() => Sala, (sala) => sala.professor)
   salas: Sala[];
 
@@ -33,8 +37,8 @@ export class Professor {
   @UpdateDateColumn()
   atualizadoEm: Date;
 }
-  // Nome publico exibido no painel.
-  // E-mail normalizado e unico usado como credencial de login.
-  // Armazena somente salt e hash; a senha original nunca e persistida.
-  // Um professor pode administrar varias salas.
-  // Datas permitem auditoria basica de criacao e alteracao da conta.
+// Nome publico exibido no painel.
+// E-mail normalizado e unico usado como credencial de login.
+// Armazena somente salt e hash; a senha original nunca e persistida.
+// Um professor pode administrar varias salas.
+// Datas permitem auditoria basica de criacao e alteracao da conta.

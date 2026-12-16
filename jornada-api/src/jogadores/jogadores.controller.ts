@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { ExigeAdmin } from '../auth/acesso.decorators';
 import { JogadoresService } from './jogadores.service';
 import { AtualizarFaseDto } from './dto/atualizar-fase.dto';
 import { CriarJogadorDto } from './dto/criar-jogador.dto';
@@ -24,6 +25,7 @@ export class JogadoresController {
   }
 
   @Get()
+  @ExigeAdmin()
   listar() {
     // Lista jogadores pela pontuacao para consultas administrativas/legadas.
     return this.jogadoresService.listar();

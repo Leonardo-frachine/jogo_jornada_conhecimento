@@ -19,13 +19,16 @@
     "report:sample": "ts-node tools/gerar-amostra-relatorio.ts",
     "report:class-sample": "ts-node tools/gerar-amostra-relatorio-turma.ts",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "admin:promover": "node dist/src/cli/promover-admin.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
+    "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.0.1",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.1",
     "better-sqlite3": "^12.10.0",
     "class-transformer": "^0.5.1",

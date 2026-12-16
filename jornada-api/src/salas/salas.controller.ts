@@ -7,6 +7,10 @@ import {
   ParseIntPipe,
   Post,
 } from '@nestjs/common';
+import {
+  ExigeDonoDaSala,
+  ExigeProprioProfessor,
+} from '../auth/acesso.decorators';
 import { CriarSalaDto } from './dto/criar-sala.dto';
 import { SalasService } from './salas.service';
 
@@ -16,6 +20,7 @@ export class SalasController {
   constructor(private readonly salasService: SalasService) {}
 
   @Post()
+  @ExigeProprioProfessor('body.professorId')
   criar(@Body() criarSalaDto: CriarSalaDto) {
     // Cria uma turma vinculada ao professor informado no corpo.
     return this.salasService.criar(criarSalaDto);
@@ -28,18 +33,21 @@ export class SalasController {
   }
 
   @Get('professor/:professorId')
+  @ExigeProprioProfessor('params.professorId')
   listarPorProfessor(@Param('professorId', ParseIntPipe) professorId: number) {
     // Lista apenas as salas pertencentes ao professor selecionado.
     return this.salasService.listarPorProfessor(professorId);
   }
 
   @Get(':id/dashboard')
+  @ExigeDonoDaSala('params.id')
   obterDashboard(@Param('id', ParseIntPipe) id: number) {
     // Entrega indicadores agregados usados pelo painel em tempo real.
     return this.salasService.obterDashboard(id);
   }
 
   @Get(':id/respostas')
+  @ExigeDonoDaSala('params.id')
   listarRespostas(@Param('id', ParseIntPipe) id: number) {
     // Entrega alunos e historico detalhado da turma.
     return this.salasService.listarRespostas(id);
@@ -64,6 +72,7 @@ export class SalasController {
   }
 
   @Delete(':id')
+  @ExigeDonoDaSala('params.id')
   remover(@Param('id', ParseIntPipe) id: number) {
     // Remove a sala e os dados vinculados conforme as regras do servico.
     return this.salasService.remover(id);

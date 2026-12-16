@@ -7,6 +7,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { Repository } from 'typeorm';
+import { AuthService, normalizarPapel } from '../auth/auth.service';
+import { DURACAO_TOKEN } from '../auth/auth.config';
+import type { Papel } from '../auth/auth.types';
 import { CadastrarProfessorDto } from './dto/cadastrar-professor.dto';
 import { LoginProfessorDto } from './dto/login-professor.dto';
 import { Professor } from './professor.entity';
@@ -15,7 +18,16 @@ type ProfessorPublico = {
   id: number;
   nome: string;
   email: string;
+  papel: Papel;
   criadoEm: Date;
+};
+
+type SessaoProfessor = {
+  mensagem: string;
+  professor: ProfessorPublico;
+  // Enviado no cabecalho Authorization: Bearer <token> pelas rotas do professor.
+  token: string;
+  expiraEm: string;
 };
 
 /**
@@ -27,12 +39,12 @@ export class ProfessoresService {
   constructor(
     @InjectRepository(Professor)
     private readonly professorRepository: Repository<Professor>,
+    private readonly authService: AuthService,
   ) {}
 
-  async cadastrar(cadastrarProfessorDto: CadastrarProfessorDto): Promise<{
-    mensagem: string;
-    professor: ProfessorPublico;
-  }> {
+  async cadastrar(
+    cadastrarProfessorDto: CadastrarProfessorDto,
+  ): Promise<SessaoProfessor> {
     const email = cadastrarProfessorDto.email.trim().toLowerCase();
 
     const professorExistente = await this.professorRepository.findOne({
@@ -54,16 +66,13 @@ export class ProfessoresService {
 
     const professorSalvo = await this.professorRepository.save(professor);
 
-    return {
-      mensagem: 'Professor cadastrado com sucesso.',
-      professor: this.serializarProfessor(professorSalvo),
-    };
+    return this.abrirSessao(
+      'Professor cadastrado com sucesso.',
+      professorSalvo,
+    );
   }
 
-  async login(loginProfessorDto: LoginProfessorDto): Promise<{
-    mensagem: string;
-    professor: ProfessorPublico;
-  }> {
+  async login(loginProfessorDto: LoginProfessorDto): Promise<SessaoProfessor> {
     const email = loginProfessorDto.email.trim().toLowerCase();
 
     const professor = await this.professorRepository.findOne({
@@ -71,14 +80,14 @@ export class ProfessoresService {
     });
 
     // Usa uma mensagem unica para usuario inexistente e senha errada, sem revelar cadastros.
-    if (!professor || !this.validarSenha(loginProfessorDto.senha, professor.senhaHash)) {
+    if (
+      !professor ||
+      !this.validarSenha(loginProfessorDto.senha, professor.senhaHash)
+    ) {
       throw new UnauthorizedException('E-mail ou senha invalidos.');
     }
 
-    return {
-      mensagem: 'Login realizado com sucesso.',
-      professor: this.serializarProfessor(professor),
-    };
+    return this.abrirSessao('Login realizado com sucesso.', professor);
   }
 
   async buscarPublicoPorId(id: number): Promise<ProfessorPublico> {
@@ -92,6 +101,15 @@ export class ProfessoresService {
     }
 
     return this.serializarProfessor(professor);
+  }
+
+  private abrirSessao(mensagem: string, professor: Professor): SessaoProfessor {
+    return {
+      mensagem,
+      professor: this.serializarProfessor(professor),
+      token: this.authService.emitirToken(professor),
+      expiraEm: DURACAO_TOKEN,
+    };
   }
 
   private gerarHashSenha(senha: string): string {
@@ -124,6 +142,7 @@ export class ProfessoresService {
       id: professor.id,
       nome: professor.nome,
       email: professor.email,
+      papel: normalizarPapel(professor.papel),
       criadoEm: professor.criadoEm,
     };
   }

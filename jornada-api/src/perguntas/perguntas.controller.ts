@@ -10,7 +10,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { ExigeDonoDaSala } from '../auth/acesso.decorators';
+import { LimiteRequisicoesGuard } from '../auth/limite-requisicoes.guard';
 import { GerarPerguntasIaDto } from './dto/gerar-perguntas-ia.dto';
 import { PerguntasService } from './perguntas.service';
 import { PerguntasAiService } from './perguntas-ai.service';
@@ -29,12 +33,14 @@ export class PerguntasController {
   ) {}
 
   @Post()
+  @ExigeDonoDaSala('body.salaId')
   criar(@Body() criarPerguntaDto: CriarPerguntaDto) {
     // Cadastra manualmente uma pergunta na sala indicada pelo DTO.
     return this.perguntasService.criar(criarPerguntaDto);
   }
 
   @Post('importar-csv')
+  @ExigeDonoDaSala('body.salaId')
   importarCsv(@Body() importarPerguntasCsvDto: ImportarPerguntasCsvDto) {
     // Importa texto CSV legado associado a uma sala especifica.
     return this.perguntasService.importarCsv(
@@ -44,6 +50,7 @@ export class PerguntasController {
   }
 
   @Post('importar-planilha')
+  @ExigeDonoDaSala('body.salaId')
   importarPlanilha(
     @Body() importarPerguntasPlanilhaDto: ImportarPerguntasPlanilhaDto,
   ) {
@@ -56,6 +63,10 @@ export class PerguntasController {
   }
 
   @Post('gerar-ia')
+  @ExigeDonoDaSala('body.salaId')
+  // Cada geracao consome cota paga do Gemini: no maximo 10 a cada 10 minutos.
+  @UseGuards(LimiteRequisicoesGuard)
+  @Throttle({ padrao: { limit: 10, ttl: 600_000 } })
   async gerarComIa(@Body() gerarPerguntasIaDto: GerarPerguntasIaDto) {
     // Valida a sala antes de consumir quota do provedor de IA.
     await this.perguntasService.validarSalaExistente(
@@ -65,6 +76,7 @@ export class PerguntasController {
   }
 
   @Post('salvar-geradas')
+  @ExigeDonoDaSala('query.salaId')
   salvarGeradas(
     @Body(
       new ParseArrayPipe({
@@ -79,12 +91,14 @@ export class PerguntasController {
   }
 
   @Get()
+  @ExigeDonoDaSala('query.salaId')
   listar(@Query('salaId', ParseIntPipe) salaId: number) {
     // O salaId obrigatorio evita misturar bancos de perguntas.
     return this.perguntasService.listar(salaId);
   }
 
   @Get('exportar-csv')
+  @ExigeDonoDaSala('query.salaId')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   exportarCsv(@Query('salaId', ParseIntPipe) salaId: number) {
     // Exporta o banco ativo da sala em formato reutilizavel.
@@ -107,6 +121,7 @@ export class PerguntasController {
   }
 
   @Patch(':id')
+  @ExigeDonoDaSala('query.salaId')
   atualizar(
     @Param('id', ParseIntPipe) id: number,
     @Query('salaId', ParseIntPipe) salaId: number,
@@ -117,6 +132,7 @@ export class PerguntasController {
   }
 
   @Delete(':id')
+  @ExigeDonoDaSala('query.salaId')
   remover(
     @Param('id', ParseIntPipe) id: number,
     @Query('salaId', ParseIntPipe) salaId: number,
@@ -126,6 +142,7 @@ export class PerguntasController {
   }
 
   @Delete()
+  @ExigeDonoDaSala('query.salaId')
   removerTodas(@Query('salaId', ParseIntPipe) salaId: number) {
     // Desativa em lote somente as perguntas da sala selecionada.
     return this.perguntasService.removerTodasDaSala(salaId);

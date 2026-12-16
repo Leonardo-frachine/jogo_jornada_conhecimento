@@ -7,11 +7,13 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { ExigeDonoDaSala } from '../auth/acesso.decorators';
 import { RelatorioPdfService } from './relatorio-pdf.service';
 import { RelatorioTurmaPdfService } from './relatorio-turma-pdf.service';
 import { RelatoriosService } from './relatorios.service';
 
 @Controller('salas/:salaId/relatorios')
+@ExigeDonoDaSala('params.salaId')
 export class RelatoriosController {
   constructor(
     private readonly relatoriosService: RelatoriosService,

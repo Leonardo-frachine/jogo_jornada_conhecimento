@@ -3,12 +3,16 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import * as XLSX from 'xlsx';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Professor } from '../src/professores/professor.entity';
 import { configureApp } from '../src/app.config';
 import { AppModule } from '../src/app.module';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
   let professorId: number;
+  let adminToken: string;
   let salaId: number;
   const originalIaEnabled = process.env.IA_ENABLED;
   const originalGeminiApiKey = process.env.GEMINI_API_KEY;
@@ -34,6 +38,16 @@ describe('AppController (e2e)', () => {
       professor: { id: number };
     };
     professorId = professorBody.professor.id;
+
+    // Rotas globais de progresso sao exclusivas de administradores.
+    await app
+      .get<Repository<Professor>>(getRepositoryToken(Professor))
+      .update(professorId, { papel: 'admin' });
+    const loginResponse = await request(app.getHttpServer())
+      .post('/professores/login')
+      .send({ email: 'professora-e2e@example.com', senha: 'senha-segura' })
+      .expect(201);
+    adminToken = (loginResponse.body as { token: string }).token;
     const salaResponse = await request(app.getHttpServer())
       .post('/salas')
       .send({ professorId, nome: 'Sala E2E' })
@@ -134,6 +148,7 @@ describe('AppController (e2e)', () => {
 
     const relatorioResponse = await request(app.getHttpServer())
       .get(`/progresso/relatorios/jogador/${jogador.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
     const relatorio = relatorioResponse.body as {
@@ -170,9 +185,7 @@ describe('AppController (e2e)', () => {
     );
 
     const pdfTurmaResponse = await request(app.getHttpServer())
-      .get(
-        `/salas/${salaId}/relatorios/turma.pdf?professorId=${professorId}`,
-      )
+      .get(`/salas/${salaId}/relatorios/turma.pdf?professorId=${professorId}`)
       .expect(200)
       .expect('Content-Type', /application\/pdf/);
     expect(
