@@ -29,6 +29,7 @@
     [hidden], #rotate, #portrait-hint { display: none; }
     h1 { font-size: clamp(1.65rem, 5vw, 2.8rem); margin: 0; }
     p { max-width: 32rem; margin: 0; line-height: 1.5; }
+    #escola { font-weight: 600; color: #f6d16b; }
     #logo { width: 5rem; height: 5rem; object-fit: contain; }
     button {
       min-height: 48px;
@@ -72,6 +73,7 @@
   <main class="screen" id="launch">
     <img id="logo" alt="">
     <h1>Jornada do Conhecimento</h1>
+    <p id="escola" hidden></p>
     <button id="start" type="button">Abrir jogo</button>
     <button id="install" type="button" hidden>Instalar jogo</button>
     <p id="portrait-hint">Vire o dispositivo para jogar na horizontal.</p>
@@ -98,6 +100,83 @@
     const status = document.getElementById('status');
     const canvas = document.getElementById('canvas');
     document.getElementById('logo').src = config.executable + '.apple-touch-icon.png';
+
+    // Escola: o link ?escola=<codigo> diz qual servidor atende a escola. O diretorio central
+    // responde o endereco da API; ele fica salvo no navegador para o PWA instalado abrir direto.
+    // Sem escola, o jogo usa o servidor padrao definido no projeto.
+    const DIRETORIO = '{{DIRETORIO_URL}}';
+    const CHAVE_ESCOLA = 'jornada-escola';
+    const escolaInfo = document.getElementById('escola');
+    window.jornadaEscola = null;
+
+    // Endereco aceito para a API da escola: HTTPS, ou servidor local quando a propria pagina e local (testes).
+    const PAGINA_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    function enderecoValido(url) {
+      return /^https:\/\//.test(url || '') || (PAGINA_LOCAL && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url || ''));
+    }
+
+    function lerEscolaSalva() {
+      try {
+        const salva = JSON.parse(localStorage.getItem(CHAVE_ESCOLA) || 'null');
+        return salva && enderecoValido(salva.apiUrl) ? salva : null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function consultarDiretorio(slug) {
+      const resposta = await fetch(DIRETORIO + '/diretorio/escolas/' + encodeURIComponent(slug));
+      if (resposta.status === 404) {
+        throw new Error('Escola "' + slug + '" não encontrada. Confira o link com o professor.');
+      }
+      if (!resposta.ok) throw new Error('Não foi possível consultar a escola agora.');
+      const escola = await resposta.json();
+      if (!enderecoValido(escola.apiUrl)) throw new Error('Endereço da escola inválido.');
+      const registro = { slug: escola.slug, nome: escola.nome, apiUrl: escola.apiUrl };
+      try { localStorage.setItem(CHAVE_ESCOLA, JSON.stringify(registro)); } catch {}
+      return registro;
+    }
+
+    async function resolverEscola() {
+      const pedido = new URLSearchParams(location.search).get('escola');
+      const salva = lerEscolaSalva();
+      if (pedido !== null) {
+        const slug = pedido.trim().toLowerCase();
+        if (slug === '' || slug === 'padrao') {
+          try { localStorage.removeItem(CHAVE_ESCOLA); } catch {}
+          return null;
+        }
+        if (!/^[a-z0-9-]{3,40}$/.test(slug)) throw new Error('O código da escola no link é inválido.');
+        try {
+          return await consultarDiretorio(slug);
+        } catch (erro) {
+          // Sem internet ou diretorio fora do ar: segue com a mesma escola ja conhecida.
+          if (salva && salva.slug === slug) return salva;
+          throw erro;
+        }
+      }
+      if (salva) {
+        // Atualiza em segundo plano caso a escola tenha mudado de servidor; vale na proxima abertura.
+        consultarDiretorio(salva.slug).catch(() => {});
+      }
+      return salva;
+    }
+
+    const escolaPronta = resolverEscola()
+      .then((escola) => {
+        window.jornadaEscola = escola;
+        if (escola) {
+          escolaInfo.textContent = 'Escola: ' + escola.nome;
+          escolaInfo.hidden = false;
+        }
+        return true;
+      })
+      .catch((erro) => {
+        escolaInfo.textContent = erro.message + ' Para jogar sem escola, abra o endereço do jogo sem o código.';
+        escolaInfo.hidden = false;
+        start.hidden = true;
+        return false;
+      });
 
     let installPrompt;
     window.addEventListener('beforeinstallprompt', (event) => {
@@ -171,6 +250,7 @@
         return;
       }
 
+      if (!(await escolaPronta)) return;
       start.hidden = true;
       progress.hidden = false;
       status.textContent = 'Carregando o jogo…';

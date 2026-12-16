@@ -39,9 +39,9 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
   {
     chave: CONFIG.IA_HABILITADA,
     grupo: 'Inteligencia artificial',
-    titulo: 'Geracao de perguntas por IA',
+    titulo: 'Geração de perguntas por IA',
     descricao:
-      'Liga ou desliga a geracao de perguntas com o Google Gemini neste servidor.',
+      'Liga ou desliga a geração de perguntas com o Google Gemini neste servidor.',
     tipo: 'booleano',
     env: 'IA_ENABLED',
     padrao: 'false',
@@ -51,7 +51,7 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
     grupo: 'Inteligencia artificial',
     titulo: 'Chave da API Gemini',
     descricao:
-      'Fica so no servidor, criptografada. O jogo nunca recebe esta chave.',
+      'Fica só no servidor, criptografada. O jogo nunca recebe esta chave.',
     tipo: 'segredo',
     env: 'GEMINI_API_KEY',
     padrao: '',
@@ -70,7 +70,7 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
   {
     chave: CONFIG.IA_LIMITE_24H,
     grupo: 'Inteligencia artificial',
-    titulo: 'Limite de geracoes por professor (24 h)',
+    titulo: 'Limite de gerações por professor (24 h)',
     descricao:
       'Quantas vezes cada professor pode gerar perguntas por IA em 24 horas. 0 = sem limite.',
     tipo: 'inteiro',
@@ -81,9 +81,9 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
   {
     chave: CONFIG.AUTH_MODO,
     grupo: 'Seguranca',
-    titulo: 'Modo de autenticacao',
+    titulo: 'Modo de autenticação',
     descricao:
-      'Transicao aceita versoes antigas do jogo sem login por token. Obrigatorio exige token em todas as rotas do professor.',
+      'Transição aceita versões antigas do jogo sem login por token. Obrigatório exige token em todas as rotas do professor.',
     tipo: 'opcao',
     env: 'AUTH_MODE',
     padrao: 'transicao',
@@ -94,7 +94,7 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
     grupo: 'Servidor',
     titulo: 'Nome deste servidor',
     descricao:
-      'Aparece no painel e na rota publica /instancia. Exemplo: Rede municipal de Toledo.',
+      'Aparece no painel e na rota pública /instancia. Exemplo: Rede municipal de Toledo.',
     tipo: 'texto',
     env: 'INSTANCIA_NOME',
     padrao: 'Jornada do Conhecimento',
@@ -105,7 +105,7 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
     grupo: 'Servidor',
     titulo: 'Ambiente',
     descricao:
-      'Identifica se este servidor e de producao, homologacao ou desenvolvimento.',
+      'Identifica se este servidor é de produção, homologação ou desenvolvimento.',
     tipo: 'opcao',
     env: 'INSTANCIA_AMBIENTE',
     padrao: 'producao',
@@ -114,9 +114,9 @@ export const CATALOGO: readonly DefinicaoConfiguracao[] = [
   {
     chave: CONFIG.WEB_URL,
     grupo: 'Servidor',
-    titulo: 'Endereco do jogo Web',
+    titulo: 'Endereço do jogo Web',
     descricao:
-      'Base dos links e QR Codes das escolas (o link vira <endereco>/?escola=<codigo>).',
+      'Base dos links e QR Codes das escolas (o link vira <endereço>/?escola=<código>).',
     tipo: 'texto',
     env: 'WEB_URL',
     padrao: 'https://jornadadoconhecimento.app.br',

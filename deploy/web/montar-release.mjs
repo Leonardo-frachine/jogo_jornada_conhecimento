@@ -18,6 +18,8 @@ import { createGzip, constants } from 'node:zlib';
 
 const modelos = dirname(fileURLToPath(import.meta.url));
 const [destino, release] = process.argv.slice(2);
+// Servidor que responde /diretorio/escolas/:codigo (o painel central).
+const diretorio = (process.env.DIRETORIO_URL || 'https://api.nathanmariotto.com.br').replace(/\/+$/, '');
 
 if (!destino || !/^jornada-\d{10}$/.test(release ?? '')) {
   console.error('Uso: node deploy/web/montar-release.mjs <pasta-do-build> jornada-AAAAMMDDHH');
@@ -44,7 +46,11 @@ const tamanhos = JSON.stringify({
   [`${release}.wasm`]: statSync(arquivo('.wasm')).size,
 });
 
-const pagina = preencher('index.template.html', { RELEASE: release, FILE_SIZES: tamanhos });
+const pagina = preencher('index.template.html', {
+  RELEASE: release,
+  FILE_SIZES: tamanhos,
+  DIRETORIO_URL: diretorio,
+});
 writeFileSync(arquivo('.html'), pagina);
 writeFileSync(join(destino, 'index.html'), pagina);
 writeFileSync(arquivo('.service.worker.js'), preencher('service-worker.template.js', { RELEASE: release }));

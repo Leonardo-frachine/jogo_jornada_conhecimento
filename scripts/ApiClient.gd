@@ -299,8 +299,25 @@ func _build_url(path: String) -> String:
 	return "%s%s" % [base_url, normalized_path]
 
 func _load_base_url() -> String:
+	# Na versao Web, a pagina pode indicar o servidor da escola (link ?escola=<codigo>).
+	var school_url := _school_base_url_from_page()
+	if not school_url.is_empty():
+		return school_url
 	var configured_value: Variant = ProjectSettings.get_setting(BASE_URL_SETTING, DEFAULT_BASE_URL)
 	return _normalize_base_url(str(configured_value))
+
+func _school_base_url_from_page() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var value: Variant = JavaScriptBridge.eval("(window.jornadaEscola && window.jornadaEscola.apiUrl) || ''", true)
+	var url := str(value).strip_edges()
+	# So aceita HTTPS (o endereco vem do diretorio central). Para testes, a pagina local
+	# pode apontar para uma API local.
+	var local_page := str(JavaScriptBridge.eval("location.hostname", true)) in ["localhost", "127.0.0.1"]
+	var local_api := url.begins_with("http://localhost") or url.begins_with("http://127.0.0.1")
+	if not url.begins_with("https://") and not (local_page and local_api):
+		return ""
+	return url.trim_suffix("/")
 
 func _normalize_base_url(value: String) -> String:
 	var trimmed: String = value.strip_edges()
