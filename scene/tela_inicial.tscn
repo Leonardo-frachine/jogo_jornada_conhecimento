@@ -161,15 +161,15 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = 8.0
+offset_top = 12.0
 offset_right = -10.0
-offset_bottom = -8.0
+offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
 
 [node name="Imagem" type="TextureRect" parent="PainelCentral/MarginContainer/VBoxContainer/PersonagensContainer/BotaoPersonagem1/Content" unique_id=184348694]
-custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -198,15 +198,15 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = 8.0
+offset_top = 12.0
 offset_right = -10.0
-offset_bottom = -8.0
+offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
 
 [node name="Imagem" type="TextureRect" parent="PainelCentral/MarginContainer/VBoxContainer/PersonagensContainer/BotaoPersonagem2/Content" unique_id=37474018]
-custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -235,15 +235,15 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = 8.0
+offset_top = 12.0
 offset_right = -10.0
-offset_bottom = -8.0
+offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
 
 [node name="Imagem" type="TextureRect" parent="PainelCentral/MarginContainer/VBoxContainer/PersonagensContainer/BotaoPersonagem3/Content"]
-custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -272,15 +272,15 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = 8.0
+offset_top = 12.0
 offset_right = -10.0
-offset_bottom = -8.0
+offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
 
 [node name="Imagem" type="TextureRect" parent="PainelCentral/MarginContainer/VBoxContainer/PersonagensContainer/BotaoPersonagem4/Content"]
-custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -309,15 +309,15 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = 8.0
+offset_top = 12.0
 offset_right = -10.0
-offset_bottom = -8.0
+offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
 
 [node name="Imagem" type="TextureRect" parent="PainelCentral/MarginContainer/VBoxContainer/PersonagensContainer/BotaoPersonagem5/Content"]
-custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2

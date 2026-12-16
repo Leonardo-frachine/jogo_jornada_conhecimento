@@ -43,7 +43,13 @@ const BOARD_PATH_SHADOW_NAME := "BoardPathShadow"
 const BOARD_PATH_LINE_NAME := "BoardPathLine"
 const BOARD_PLAYER_Z_INDEX := 8
 const BOARD_HOUSE_SPRITE_SCALE := Vector2(0.18, 0.135)
+const BOARD_HOUSE_HUD_GAP := 96.0
+const BoardPlayerMarkers := preload("res://scripts/board_player_markers.gd")
 const BOARD_BACKGROUND_TINT := Color(0.76, 0.76, 0.76, 1.0)
+const BOARD_ART_START := Vector2(0.23, 0.827)
+const BOARD_ART_FINISH := Vector2(0.833, 0.282)
+
+const BOARD_ART_SIGN_BOUNDS := Rect2(0.072, 0.066, 0.885, 0.802)
 const CHALLENGE_HOUSE_TEXTURE := preload("res://imagens/chao/challenge_house.png")
 const CHALLENGE_HOUSE_SPRITE_SCALE := Vector2(0.075, 0.075)
 const CHALLENGE_HOUSES: Array[int] = [5, 10, 15, 20, 25]
@@ -59,34 +65,34 @@ const REMOTE_PLAYER_TEXTURE_PATHS: Array[String] = [
 	"res://imagens/personagens_animais/gato.png",
 ]
 const BOARD_PATH_SCREEN_POINTS: Array[Vector2] = [
-	Vector2(0.22, 0.83),
-	Vector2(0.30, 0.80),
-	Vector2(0.38, 0.76),
-	Vector2(0.46, 0.71),
-	Vector2(0.54, 0.66),
-	Vector2(0.62, 0.60),
-	Vector2(0.70, 0.55),
-	Vector2(0.78, 0.51),
-	Vector2(0.84, 0.47),
-	Vector2(0.82, 0.40),
-	Vector2(0.75, 0.36),
-	Vector2(0.67, 0.33),
-	Vector2(0.59, 0.32),
-	Vector2(0.51, 0.34),
-	Vector2(0.43, 0.39),
-	Vector2(0.36, 0.45),
-	Vector2(0.28, 0.52),
-	Vector2(0.19, 0.55),
-	Vector2(0.12, 0.48),
-	Vector2(0.09, 0.40),
-	Vector2(0.08, 0.31),
-	Vector2(0.12, 0.23),
-	Vector2(0.22, 0.21),
-	Vector2(0.34, 0.21),
-	Vector2(0.48, 0.21),
-	Vector2(0.62, 0.21),
-	Vector2(0.76, 0.21),
-	Vector2(0.82, 0.18),
+	Vector2(0.21, 1.0),
+	Vector2(0.3, 0.96),
+	Vector2(0.37, 0.84),
+	Vector2(0.45, 0.8),
+	Vector2(0.53, 0.77),
+	Vector2(0.61, 0.75),
+	Vector2(0.69, 0.73),
+	Vector2(0.77, 0.7),
+	Vector2(0.85, 0.65),
+	Vector2(0.93, 0.47),
+	Vector2(0.84, 0.29),
+	Vector2(0.74, 0.36),
+	Vector2(0.64, 0.42),
+	Vector2(0.54, 0.46),
+	Vector2(0.44, 0.48),
+	Vector2(0.34, 0.53),
+	Vector2(0.24, 0.58),
+	Vector2(0.15, 0.62),
+	Vector2(0.075, 0.535),
+	Vector2(0.065, 0.245),
+	Vector2(0.147, 0.12),
+	Vector2(0.23, 0.06),
+	Vector2(0.33, 0.045),
+	Vector2(0.43, 0.035),
+	Vector2(0.53, 0.035),
+	Vector2(0.64, 0.035),
+	Vector2(0.75, 0.025),
+	Vector2(0.85, 0.0),
 ]
 
 enum TurnState {
@@ -94,7 +100,6 @@ enum TurnState {
 	ROLLING_DICE,
 	SHOWING_QUESTION,
 	MOVING_PLAYER,
-	MOVING_TO_CHALLENGE,
 	RETURNING_FROM_CHALLENGE
 }
 
@@ -154,7 +159,7 @@ var board_positions: Array[Vector2] = []
 var board_local_positions: Array[Vector2] = []
 var pending_target_house: int = 1
 var pending_start_house: int = 1
-var pending_is_challenge := false
+var turn_started_on_challenge := false
 var pending_correct_index: int = 0
 var pending_option_order: Array[int] = []
 var current_roll: int = 0
@@ -163,7 +168,9 @@ var accepting_roll: bool = true
 var turn_state: int = TurnState.WAITING_ROLL
 var answering_locked: bool = false
 var remote_players_root: Node2D
+var board_player_markers: BoardPlayerMarkers
 var remote_player_nodes: Dictionary = {}
+var remote_player_moves: Dictionary[int, Tween] = {}
 var remote_players_snapshot: Array[Dictionary] = []
 var room_players_refreshing := false
 var room_players_timer: Timer
@@ -189,9 +196,11 @@ func _ready() -> void:
 		_enable_web_question_scroll()
 	_bind_scene_ui()
 	_setup_question_timer()
+	_decorate_challenge_houses()
+	_layout_screen_background()
+	_layout_hud()
 	_layout_board_path()
 	_build_board_positions()
-	_decorate_challenge_houses()
 
 	# Configura o peao local somente quando a variante de cena o possui.
 	if player != null:
@@ -203,6 +212,9 @@ func _ready() -> void:
 		if player.has_signal("step_reached") and not player.step_reached.is_connected(_on_step_reached):
 			player.step_reached.connect(_on_step_reached)
 		# O fim do movimento libera a proxima etapa do turno.
+		if player.has_signal("movement_started"):
+			player.movement_started.connect(_refresh_board_player_markers)
+
 		if player.has_signal("movement_finished") and not player.movement_finished.is_connected(_on_movement_finished):
 			player.movement_finished.connect(_on_movement_finished)
 
@@ -581,10 +593,7 @@ func _decorate_challenge_houses() -> void:
 func _is_challenge_house(house_index: int) -> bool:
 	return CHALLENGE_HOUSES.has(house_index)
 
-func _get_challenge_return_house() -> int:
-	return maxi(1, pending_target_house - current_roll)
-
-func _refresh_board_path_visual() -> void:
+func _refresh_board_path_visual() -> void :
 	var casas_node := casas_root as Node2D
 	# Uma linha precisa de container e ao menos dois pontos.
 	if casas_node == null or board_local_positions.size() < 2:
@@ -637,30 +646,60 @@ func _layout_board_path() -> void:
 		return
 
 	# Posiciona cada casa pelo ponto normalizado correspondente ao viewport.
+		# Casa ausente e pulada sem interromper o layout das demais.
+	var path_bottom := viewport_size.y * 0.84
+	var hud_bottom := 0.0
+	for panel in [top_panel, stats_panel, feedback_toast]:
+		if panel != null:
+			hud_bottom = maxf(hud_bottom, panel.get_rect().end.y)
+
+	var path_top := minf(hud_bottom + BOARD_HOUSE_HUD_GAP, path_bottom - viewport_size.y * 0.27)
+	var tile_scale := clampf(minf(viewport_size.x / 1320.0, (path_bottom - path_top) / 370.0), 0.63, 1.0)
+	var art := _get_board_art_rect(viewport_size)
+	var start := art.position + art.size * BOARD_ART_START
+	var finish := art.position + art.size * BOARD_ART_FINISH
+
+	if stats_panel != null and finish.x < stats_panel.get_rect().end.x + 58.0:
+		var beside_hud := stats_panel.get_rect().end.x + 58.0
+		if beside_hud < viewport_size.x - 54.0:
+			finish.x = beside_hud
+		else:
+			finish.y = maxf(finish.y, stats_panel.get_rect().end.y + 40.0)
+	finish.y = maxf(finish.y, 103.0)
 	for index in range(mini(TOTAL_CASAS, BOARD_PATH_SCREEN_POINTS.size())):
 		var casa := casas_root.get_node_or_null("StaticBody2D_P%d" % (index + 1)) as Node2D
-		# Casa ausente e pulada sem interromper o layout das demais.
 		if casa == null:
 			continue
-
 		var normalized_point := BOARD_PATH_SCREEN_POINTS[index]
-		casa.global_position = Vector2(
+		var center := Vector2(
 			normalized_point.x * viewport_size.x,
-			normalized_point.y * viewport_size.y
+			lerpf(path_top, path_bottom, normalized_point.y)
 		)
-		_apply_house_visual_size(casa)
+		if index == 0:
+			center = start
+		elif index == 1 and action_dock != null:
+			var dock := action_dock.get_rect().grow(42.0)
+			if dock.has_point(center):
+				center.y = dock.position.y
+		elif index == TOTAL_CASAS - 2:
+			center.y = lerpf(center.y, maxf(finish.y, hud_bottom + 42.0), 0.48)
+		elif index == TOTAL_CASAS - 1:
+			center = finish
+		casa.global_position = center
+		_apply_house_visual_size(casa, tile_scale)
 
-func _apply_house_visual_size(casa: Node2D) -> void:
+func _apply_house_visual_size(casa: Node2D, tile_scale: float) -> void :
 	var sprite := casa.get_node_or_null("Sprite2D") as Sprite2D
 	# A regra visual so se aplica quando a casa possui Sprite2D.
 	if sprite != null:
 		# Casas-desafio usam textura e escala especiais.
 		if bool(casa.get_meta("is_challenge_house", false)):
 			sprite.texture = CHALLENGE_HOUSE_TEXTURE
-			sprite.scale = CHALLENGE_HOUSE_SPRITE_SCALE
 		# Casas comuns mantem a escala padrao do caminho.
+			sprite.scale = CHALLENGE_HOUSE_SPRITE_SCALE * tile_scale
+
 		else:
-			sprite.scale = BOARD_HOUSE_SPRITE_SCALE
+			sprite.scale = BOARD_HOUSE_SPRITE_SCALE * tile_scale
 
 func _configure_camera() -> void:
 	# Variantes sem camera deixam o viewport na transformacao padrao.
@@ -692,11 +731,18 @@ func _update_viewport_layout() -> void:
 	# Repassa novas coordenadas ao peao sem reiniciar seu progresso.
 	if player != null and player.has_method("update_board_positions"):
 		player.update_board_positions(board_positions)
-	_apply_remote_players_snapshot(false)
 	_fit_board_to_view()
+	_apply_remote_players_snapshot(false)
 
-func _setup_room_players_sync() -> void:
 	# Sem sala remota nao ha outros alunos para sincronizar.
+func _setup_room_players_sync() -> void :
+	if hud_root != null:
+		board_player_markers = BoardPlayerMarkers.new()
+		board_player_markers.name = "BoardPlayerMarkers"
+		hud_root.add_child(board_player_markers)
+		_refresh_board_player_markers()
+
+
 	if GameState.resolved_room_id <= 0:
 		return
 
@@ -748,11 +794,12 @@ func _refresh_room_players_after_answer() -> void:
 func _apply_remote_players_snapshot(animate_changes: bool) -> void:
 	# Avatares remotos exigem container e coordenadas de casas prontas.
 	if remote_players_root == null or board_positions.is_empty():
+		_refresh_board_player_markers()
 		return
 
 	var active_player_ids := {}
-	var occupants_per_house := {}
 	# Atualiza ou cria um avatar para cada aluno remoto do snapshot.
+
 	for aluno in remote_players_snapshot:
 		var jogador_id := int(aluno.get("jogadorId", 0))
 		# Ignora IDs invalidos e o proprio jogador, ja representado pelo peao local.
@@ -760,8 +807,6 @@ func _apply_remote_players_snapshot(animate_changes: bool) -> void:
 			continue
 
 		var casa_atual := clampi(int(aluno.get("casaAtual", 1)), 1, board_positions.size())
-		var occupant_index := int(occupants_per_house.get(casa_atual, 0))
-		occupants_per_house[casa_atual] = occupant_index + 1
 		active_player_ids[jogador_id] = true
 
 		var avatar := remote_player_nodes.get(jogador_id) as Node2D
@@ -770,19 +815,22 @@ func _apply_remote_players_snapshot(animate_changes: bool) -> void:
 			avatar = _create_remote_player(jogador_id)
 			remote_player_nodes[jogador_id] = avatar
 
-		var name_label := avatar.get_node_or_null("NameLabel") as Label
 		# Nome exibido acompanha o dado mais recente da API.
-		if name_label != null:
-			name_label.text = str(aluno.get("nome", "Aluno"))
-
-		var target_position := board_positions[casa_atual - 1] + _get_remote_player_offset(occupant_index)
+		# Mudanca conhecida de casa usa tween; primeiro snapshot posiciona imediatamente.
+		avatar.set_meta("nome", str(aluno.get("nome", "Aluno")))
+		var target_position := board_positions[casa_atual - 1]
 		var previous_house := int(avatar.get_meta("casa_atual", 0))
 		avatar.set_meta("casa_atual", casa_atual)
-		# Mudanca conhecida de casa usa tween; primeiro snapshot posiciona imediatamente.
+
+		if animate_changes and previous_house == casa_atual and remote_player_moves.has(jogador_id):
+			continue
+		_cancel_remote_player_move(jogador_id)
 		if animate_changes and previous_house > 0 and previous_house != casa_atual:
 			var tween := create_tween()
+			remote_player_moves[jogador_id] = tween
 			tween.tween_property(avatar, "global_position", target_position, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		# Sem mudanca animavel, fixa o avatar no destino calculado.
+			tween.finished.connect(_finish_remote_player_move.bind(jogador_id))
 		else:
 			avatar.global_position = target_position
 
@@ -792,10 +840,22 @@ func _apply_remote_players_snapshot(animate_changes: bool) -> void:
 		if active_player_ids.has(jogador_id):
 			continue
 		var stale_avatar := remote_player_nodes[jogador_id] as Node2D
+		_cancel_remote_player_move(jogador_id)
 		remote_player_nodes.erase(jogador_id)
 		# Libera o node visual quando ele ainda existe.
 		if stale_avatar != null:
+			stale_avatar.hide()
 			stale_avatar.queue_free()
+	_refresh_board_player_markers()
+
+func _cancel_remote_player_move(player_id: int) -> void :
+	if remote_player_moves.has(player_id):
+		remote_player_moves[player_id].kill()
+		remote_player_moves.erase(player_id)
+
+func _finish_remote_player_move(player_id: int) -> void :
+	remote_player_moves.erase(player_id)
+	_refresh_board_player_markers()
 
 func _create_remote_player(jogador_id: int) -> Node2D:
 	# Cria representacao leve, sem colisao ou logica de turno.
@@ -816,22 +876,51 @@ func _create_remote_player(jogador_id: int) -> Node2D:
 	sprite.modulate = Color(1.0, 1.0, 1.0, 0.82)
 	avatar.add_child(sprite)
 
-	var name_label := Label.new()
-	name_label.name = "NameLabel"
-	name_label.position = Vector2(-58.0, -72.0)
-	name_label.size = Vector2(116.0, 28.0)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.add_theme_font_size_override("font_size", 14)
-	name_label.add_theme_color_override("font_color", Color.WHITE)
-	name_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.10, 0.95))
-	name_label.add_theme_constant_override("outline_size", 5)
-	avatar.add_child(name_label)
 	return avatar
 
-func _get_remote_player_offset(occupant_index: int) -> Vector2:
-	var angle := -PI * 0.5 + float(occupant_index % 8) * TAU / 8.0
-	var radius := 24.0 + float(occupant_index / 8) * 12.0
-	return Vector2(cos(angle), sin(angle)) * radius
+func _refresh_board_player_markers() -> void :
+	if board_player_markers == null or board_positions.is_empty():
+		return
+	var groups: Dictionary[Node2D, Dictionary] = {}
+	var house_representatives: Dictionary[int, Node2D] = {}
+	var local_pawn := player as Node2D
+	var local_is_moving: bool = player != null and player.moving
+	if local_pawn != null:
+		var local_house := 0 if local_is_moving else clampi(GameState.current_house, 1, board_positions.size())
+		var local_name := GameState.player_name if not GameState.player_name.is_empty() else "Você"
+		groups[local_pawn] = {"house": local_house, "names": [local_name], "head": 59.0, "local": true}
+		if local_house > 0:
+			house_representatives[local_house] = local_pawn
+	var player_ids := remote_player_nodes.keys()
+	player_ids.sort()
+	for player_id in player_ids:
+		var avatar := remote_player_nodes[player_id] as Node2D
+		var house := 0 if remote_player_moves.has(player_id) else int(avatar.get_meta("casa_atual"))
+		var name_value := str(avatar.get_meta("nome"))
+		var representative: Node2D = house_representatives.get(house)
+		avatar.visible = representative == null
+		if representative != null:
+			groups[representative]["names"].append(name_value)
+		else:
+			groups[avatar] = {"house": house, "names": [name_value], "head": 43.0, "local": false}
+			if house > 0:
+				house_representatives[house] = avatar
+	var blocked: Array[Rect2] = []
+	for control in [top_panel, stats_panel, feedback_toast, action_dock, settings_button]:
+		if control != null:
+			blocked.append(control.get_global_rect().grow(4.0))
+	board_player_markers.update_markers(groups, blocked, local_is_moving or not remote_player_moves.is_empty())
+
+func _get_board_art_rect(viewport_size: Vector2) -> Rect2:
+	var viewport_bounds := Rect2(Vector2.ZERO, viewport_size)
+	if screen_background == null or screen_background.texture == null:
+		return viewport_bounds
+	var texture_size := screen_background.texture.get_size()
+	var cover_scale := maxf(viewport_size.x / texture_size.x, viewport_size.y / texture_size.y)
+	var covered_size := texture_size * cover_scale
+	var covered := Rect2((viewport_size - covered_size) * 0.5, covered_size)
+	var signs := Rect2(covered.position + covered.size * BOARD_ART_SIGN_BOUNDS.position, covered.size * BOARD_ART_SIGN_BOUNDS.size)
+	return covered if viewport_bounds.encloses(signs) else viewport_bounds
 
 func _layout_screen_background() -> void:
 	# Background opcional nao participa da regra do jogo.
@@ -839,6 +928,8 @@ func _layout_screen_background() -> void:
 		return
 
 	var viewport_size: Vector2 = _get_layout_size()
+	var art := _get_board_art_rect(viewport_size)
+	screen_background.stretch_mode = TextureRect.STRETCH_SCALE if art.size == viewport_size else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	screen_background.self_modulate = BOARD_BACKGROUND_TINT
 	screen_background.anchor_left = 0.0
 	screen_background.anchor_top = 0.0
@@ -859,7 +950,6 @@ func _layout_hud() -> void:
 	var panel_height := 104.0 + roundf(28.0 * (font_scale - 1.0))
 	var compact_layout := viewport_size.x < 1100.0
 	var outer_margin := 16.0 if compact_layout else 24.0
-	var feedback_y := outer_margin + panel_height + 14.0
 
 	# Layout estreito empilha identidade e estatisticas verticalmente.
 	if compact_layout:
@@ -871,8 +961,8 @@ func _layout_hud() -> void:
 		if stats_panel != null:
 			stats_panel.position = Vector2(outer_margin, outer_margin + panel_height + 10.0)
 			stats_panel.size = Vector2(viewport_size.x - outer_margin * 2.0, panel_height)
-		feedback_y = outer_margin + panel_height * 2.0 + 24.0
 	# Layout largo distribui identidade e estatisticas na mesma faixa superior.
+
 	else:
 		var identity_width := clampf(viewport_size.x * 0.22, 360.0, 420.0)
 		var stats_width := clampf(viewport_size.x * 0.34, 560.0, 680.0)
@@ -891,6 +981,11 @@ func _layout_hud() -> void:
 	# Toast centraliza feedback logo abaixo dos paineis superiores.
 	if feedback_toast != null:
 		var toast_width := minf(660.0, viewport_size.x - outer_margin * 2.0)
+		var feedback_y := outer_margin
+		for panel in [top_panel, stats_panel]:
+			if panel != null:
+				feedback_y = maxf(feedback_y, panel.get_rect().end.y)
+		feedback_y += 14.0
 		feedback_toast.position = Vector2((viewport_size.x - toast_width) * 0.5, feedback_y)
 		feedback_toast.size = Vector2(toast_width, 52.0 * minf(font_scale, 1.2))
 	# Permite que mensagens longas quebrem dentro da largura do toast.
@@ -1135,7 +1230,7 @@ func roll_dice() -> void:
 	
 	pending_start_house = player.current_house
 	pending_target_house = mini(pending_start_house + current_roll, TOTAL_CASAS)
-	pending_is_challenge = _is_challenge_house(pending_target_house)
+	turn_started_on_challenge = _is_challenge_house(pending_start_house)
 
 	await _animate_dice_roll(current_roll)
 	# Await da animacao pode terminar depois que o usuario saiu da cena.
@@ -1148,14 +1243,7 @@ func roll_dice() -> void:
 		return
 
 	# Casa especial move antes da pergunta para sinalizar visualmente o desafio.
-	if pending_is_challenge:
-		_set_turn_state(TurnState.MOVING_TO_CHALLENGE)
-		_show_feedback("Casa desafio! Prepare-se para uma pergunta especial.", CHALLENGE_COLOR)
-		await player.move_to_house(pending_target_house)
 		# Movimento assincrono nao continua em uma cena destruida.
-		if not is_inside_tree():
-			return
-
 	_set_turn_state(TurnState.SHOWING_QUESTION)
 	_present_question(pending_target_house)
 
@@ -1229,23 +1317,18 @@ func _present_question(house_index: int) -> void:
 	if dialog_panel == null:
 		return
 
-	var question: Dictionary
 	# Casa especial solicita pergunta um nivel acima e marca o payload como desafio.
-	if pending_is_challenge:
-		question = GameState.get_challenge_question_for_house(house_index)
 	# Casa comum usa a dificuldade correspondente a posicao.
-	else:
-		question = GameState.get_question_for_house(house_index)
+	var question := GameState.get_question_for_house(house_index)
 	var options: Array = question.get("options", [])
 	# Pergunta sem alternativas nao pode bloquear indefinidamente o turno.
 	if options.is_empty():
 		push_error("Pergunta selecionada sem alternativas.")
 		# Desafio indisponivel precisa devolver o peao a posicao anterior.
-		if pending_is_challenge:
-			call_deferred("_cancel_unavailable_challenge")
 		# Pergunta comum indisponivel apenas encerra o turno atual.
-		else:
-			_finalize_turn()
+		if turn_started_on_challenge:
+			_show_feedback("Pergunta da casa-desafio indisponível.", FEEDBACK_FAIL)
+		_finalize_turn()
 		return
 
 	var order: Array[int] = []
@@ -1260,11 +1343,11 @@ func _present_question(house_index: int) -> void:
 	var question_points := int(question.get("points", question_level * 100))
 	var wrong_penalty := int(round(float(question_points) / 2.0))
 	# Cabecalho de desafio destaca risco de retorno e pontuacao.
-	if pending_is_challenge:
-		dialog_title_label.text = "DESAFIO - Casa %d - Nivel %d" % [house_index, question_level]
+	if turn_started_on_challenge:
+		dialog_title_label.text = "CASA-DESAFIO %d" % pending_start_house
 		dialog_title_label.add_theme_color_override("font_color", CHALLENGE_COLOR)
 		_set_turn_feedback(
-			"Casa desafio %d | Acerto: +%d pontos | Erro: -%d pontos e volta %d casas" % [house_index, question_points, wrong_penalty, current_roll],
+			"Acerto: +%d pontos | Erro: -%d pontos e recuo até a casa %d" % [question_points, wrong_penalty, _challenge_retreat_house()],
 			CHALLENGE_COLOR
 		)
 	# Cabecalho comum mostra somente recompensa e penalidade de pontos.
@@ -1299,17 +1382,11 @@ func _present_question(house_index: int) -> void:
 	_show_dialog()
 	_start_question_timer(_get_question_time_limit(question))
 
-func _cancel_unavailable_challenge() -> void:
 	# Desafio sem pergunta nao penaliza resposta, mas desfaz o deslocamento especial.
-	_set_turn_state(TurnState.RETURNING_FROM_CHALLENGE)
-	_show_feedback("Pergunta desafio indisponivel. Retornando a posicao anterior.", FEEDBACK_FAIL)
 	# Retorna o peao somente quando ele ainda existe na cena.
-	if player != null:
-		await player.move_to_house(_get_challenge_return_house())
-	_finalize_turn()
-
-func _fit_question_content(question_text: String, buttons: Array[Button]) -> void:
 	# Mede enunciado e maior alternativa para adaptar fonte e altura sem cortar texto.
+func _fit_question_content(question_text: String, buttons: Array[Button]) -> void :
+
 	var question_length := question_text.length()
 	var longest_answer_length := 0
 	# Percorre apenas botoes visiveis para calcular a maior resposta apresentada.
@@ -1384,9 +1461,8 @@ func _update_question_hint(question: Dictionary) -> void:
 	var subject: String = str(question.get("subject", "")).strip_edges()
 
 	# Identifica visualmente perguntas de casa especial.
-	if bool(question.get("is_challenge", false)):
-		hints.append("Pergunta desafio")
 	# Materia aparece apenas quando cadastrada no banco.
+
 	if not subject.is_empty():
 		hints.append("Materia: %s" % subject)
 
@@ -1401,8 +1477,12 @@ func _get_question_time_limit(question: Dictionary) -> int:
 	var configured_limit := int(question.get("time_limit", 0))
 	return configured_limit if configured_limit > 0 else DEFAULT_QUESTION_TIME_LIMIT
 
-func _on_answer_button_pressed(answer_slot: int) -> void:
 	# Ignora cliques que chegam fora da etapa de resposta.
+func _challenge_retreat_house() -> int:
+	return maxi(1, pending_start_house - current_roll)
+
+func _on_answer_button_pressed(answer_slot: int) -> void :
+
 	if turn_state != TurnState.SHOWING_QUESTION:
 		return
 	# Modal fechado, ausente ou resposta ja bloqueada nao pode resolver novamente.
@@ -1427,38 +1507,34 @@ func _resolve_answer(correct: bool, timed_out: bool, original_option_index: int 
 	_show_feedback(GameState.last_feedback, FEEDBACK_OK if correct else FEEDBACK_FAIL)
 
 	# Erro em desafio executa a penalidade especial de voltar o valor do dado.
-	if pending_is_challenge and not correct:
+	var challenge_roll := current_roll if turn_started_on_challenge and not correct else 0
+	if challenge_roll > 0:
 		_set_turn_state(TurnState.RETURNING_FROM_CHALLENGE)
 		_show_feedback(
-			"%s Casa desafio: volte %d casas." % [GameState.last_feedback, current_roll],
+			"%s Casa-desafio: recuo até a casa %d." % [GameState.last_feedback, _challenge_retreat_house()],
 			FEEDBACK_FAIL
 		)
 		AudioManager.play_wrong_sfx()
 		# Move de volta somente se o peao ainda existir.
-		if player != null:
-			await player.move_to_house(_get_challenge_return_house())
-
-		var challenge_sync: Dictionary = await GameState.submit_answer_result(false, pending_target_house, original_option_index)
 		# Sucesso remoto solicita snapshot atualizado dos alunos.
-		if challenge_sync.get("ok", false):
-			call_deferred("_refresh_room_players_after_answer")
-		_refresh_hud()
-		_finalize_turn()
-		return
-
-	var sync_response: Dictionary = await GameState.submit_answer_result(correct, pending_target_house, original_option_index)
 	# Resposta comum confirmada tambem atualiza os avatares remotos.
+	# Acerto decide entre concluir desafio no lugar ou mover o peao comum.
+		# Desafio correto exibe mensagem especial.
+		# Acerto comum entra no estado de movimento e toca o som positivo.
+		if player != null:
+			await player.move_to_house(_challenge_retreat_house())
+			if not is_inside_tree():
+				return
+
+	var sync_response: Dictionary = await GameState.submit_answer_result(correct, pending_target_house, original_option_index, challenge_roll)
+	if not is_inside_tree():
+		return
 	if sync_response.get("ok", false):
 		call_deferred("_refresh_room_players_after_answer")
 
-	# Acerto decide entre concluir desafio no lugar ou mover o peao comum.
 	if correct:
-		# Desafio correto exibe mensagem especial.
-		if pending_is_challenge:
-			_show_feedback("%s Desafio concluido!" % GameState.last_feedback, FEEDBACK_OK)
-		# Acerto comum entra no estado de movimento e toca o som positivo.
-		else:
-			_set_turn_state(TurnState.MOVING_PLAYER)
+		if turn_started_on_challenge:
+			_show_feedback("%s Desafio concluído!" % GameState.last_feedback, FEEDBACK_OK)
 		AudioManager.play_correct_sfx()
 
 		# Pulso visual e opcional conforme preferencia de efeitos.
@@ -1466,15 +1542,17 @@ func _resolve_answer(correct: bool, timed_out: bool, original_option_index: int 
 			_pulse_feedback()
 
 		# Desafio termina o turno sem deslocamento adicional.
-		if pending_is_challenge:
-			_finalize_turn()
 		# Casa comum move o peao ate o destino calculado pelo dado.
-		elif player != null:
-			await player.move_to_house(pending_target_house)
 	# Erro comum nao move o peao e encerra o turno apos feedback negativo.
+		if player == null:
+			_finalize_turn()
+		else:
+			_set_turn_state(TurnState.MOVING_PLAYER)
+			await player.move_to_house(pending_target_house)
 	else:
-		_show_feedback(GameState.last_feedback, FEEDBACK_FAIL)
-		AudioManager.play_wrong_sfx()
+		if challenge_roll == 0:
+			_show_feedback(GameState.last_feedback, FEEDBACK_FAIL)
+			AudioManager.play_wrong_sfx()
 		_finalize_turn()
 
 	_refresh_hud()
@@ -1494,16 +1572,19 @@ func _on_step_reached(house_index: int) -> void:
 	_refresh_hud()
 	AudioManager.play_move_sfx()
 
-func _on_movement_finished() -> void:
 	# Somente movimento comum conclui automaticamente o turno por este sinal.
+func _on_movement_finished() -> void :
+	_refresh_board_player_markers()
 	if turn_state == TurnState.MOVING_PLAYER:
+		if _is_challenge_house(GameState.current_house):
+			_show_feedback("Casa-desafio! Um erro na próxima jogada faz você recuar.", CHALLENGE_COLOR)
 		_finalize_turn()
 
 func _finalize_turn() -> void:
 	# Limpa dados transitórios para preparar o proximo lancamento.
 	current_roll = 0
 	answering_locked = false
-	pending_is_challenge = false
+	turn_started_on_challenge = false
 	pending_start_house = GameState.current_house
 	GameState.current_question.clear()
 

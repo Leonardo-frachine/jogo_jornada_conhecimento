@@ -31,7 +31,6 @@ const COLOR_SIDEBAR_BORDER := UITheme.PROFESSOR_SIDEBAR_BORDER
 const COLOR_SIDEBAR_TEXT := UITheme.PROFESSOR_SIDEBAR_TEXT
 const COLOR_SIDEBAR_MUTED := UITheme.PROFESSOR_SIDEBAR_MUTED
 const COLOR_GLOW_PRIMARY := UITheme.APP_GLOW_PRIMARY
-const COLOR_GLOW_SECONDARY := UITheme.APP_GLOW_SECONDARY
 const TEMPLATE_SPREADSHEET_FILENAME := "modelo_perguntas.csv"
 const TEMPLATE_SPREADSHEET_HEADER := "enunciado,alternativaA,alternativaB,alternativaC,alternativaD,respostaCorreta,materia,dificuldade,titulo,pontuacao,tempoLimite"
 const TEMPLATE_SPREADSHEET_EXAMPLE := "Quanto e 2 + 2?,3,4,5,6,B,Matematica,Facil,Exemplo de pergunta,100,30"
@@ -78,29 +77,30 @@ const PAGE_META := {
 
 @onready var background: ColorRect = $Background
 @onready var soft_glow_top: ColorRect = $SoftGlowTop
-@onready var soft_glow_bottom: ColorRect = $SoftGlowBottom
 @onready var safe_area: MarginContainer = $SafeArea
 @onready var shell: HBoxContainer = $SafeArea/Shell
 @onready var sidebar: PanelContainer = $SafeArea/Shell/Sidebar
-@onready var sidebar_brand_title: Label = $SafeArea/Shell/Sidebar/Margin/VBox/TopRow/BrandText/BrandTitle
-@onready var sidebar_brand_subtitle: Label = $SafeArea/Shell/Sidebar/Margin/VBox/TopRow/BrandText/BrandSubtitle
-@onready var sidebar_description: Label = $SafeArea/Shell/Sidebar/Margin/VBox/SidebarDescription
-@onready var sidebar_toggle: TextureButton = $SafeArea/Shell/Sidebar/Margin/VBox/TopRow/BotaoToggleSidebar
-@onready var sidebar_footer_title: Label = $SafeArea/Shell/Sidebar/Margin/VBox/SidebarFooter/FooterMargin/FooterText/FooterTitle
-@onready var sidebar_footer_subtitle: Label = $SafeArea/Shell/Sidebar/Margin/VBox/SidebarFooter/FooterMargin/FooterText/FooterSubtitle
-@onready var botao_dashboard: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoDashboard
-@onready var botao_gerenciar_sala_menu: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoGerenciarSala
-@onready var botao_acompanhamento: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoAcompanhamento
-@onready var botao_banco_perguntas: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoBancoPerguntas
-@onready var botao_importar_pagina: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoImportarPerguntas
-@onready var botao_gerar_ia_pagina: Button = $SafeArea/Shell/Sidebar/Margin/VBox/NavList/BotaoGerarIa
+@onready var sidebar_margin: MarginContainer = $SafeArea/Shell/Sidebar/Margin
+@onready var sidebar_scroll: ScrollContainer = $SafeArea/Shell/Sidebar/Margin/Scroll
+@onready var sidebar_brand_title: Label = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/TopRow/BrandText/BrandTitle
+@onready var sidebar_brand_subtitle: Label = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/TopRow/BrandText/BrandSubtitle
+@onready var sidebar_description: Label = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/SidebarDescription
+@onready var sidebar_toggle: TextureButton = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/TopRow/BotaoToggleSidebar
+@onready var sidebar_footer_title: Label = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/SidebarFooter/FooterMargin/FooterText/FooterTitle
+@onready var sidebar_footer_subtitle: Label = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/SidebarFooter/FooterMargin/FooterText/FooterSubtitle
+@onready var botao_dashboard: Button = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/NavList/BotaoDashboard
+@onready var botao_gerenciar_sala_menu: Button = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/NavList/BotaoGerenciarSala
+@onready var botao_acompanhamento: Button = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/NavList/BotaoAcompanhamento
+@onready var botao_banco_perguntas: Button = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/NavList/BotaoBancoPerguntas
+@onready var botao_importar_pagina: Button = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/NavList/BotaoImportarPerguntas
+@onready var botao_gerar_ia_pagina: Button = $SafeArea/Shell/Sidebar/Margin/Scroll/VBox/NavList/BotaoGerarIa
 
 @onready var header: PanelContainer = $SafeArea/Shell/MainColumn/Header
 @onready var header_layout: BoxContainer = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout
 @onready var page_title: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/TitleColumn/PageTitle
 @onready var page_subtitle: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/TitleColumn/PageSubtitle
 @onready var status_label: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/TitleColumn/StatusLabel
-@onready var header_actions: HBoxContainer = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/Actions
+@onready var header_actions: HFlowContainer = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/Actions
 @onready var current_room_badge: PanelContainer = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/Actions/CurrentRoomBadge
 @onready var current_room_label: Label = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/Actions/CurrentRoomBadge/CurrentRoomMargin/CurrentRoomLabel
 @onready var seletor_salas: OptionButton = $SafeArea/Shell/MainColumn/Header/Margin/HeaderLayout/Actions/SeletorSalas
@@ -341,7 +341,6 @@ func _apply_theme() -> void:
 	UITheme.apply_font_tree(self)
 	background.color = COLOR_BACKGROUND
 	soft_glow_top.color = COLOR_GLOW_PRIMARY
-	soft_glow_bottom.color = COLOR_GLOW_SECONDARY
 	_apply_surface_panel(sidebar, COLOR_SIDEBAR, COLOR_SIDEBAR_BORDER, 28, 0.05)
 	_apply_surface_panel(header, COLOR_SURFACE, COLOR_BORDER, 24, 0.08)
 	_apply_surface_panel(content_shell, COLOR_SURFACE, COLOR_BORDER, 26, 0.06)
@@ -486,19 +485,13 @@ func _update_responsive_layout() -> void:
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	var font_scale: float = SettingsManager.font_scale
 	var compact := viewport_size.x < 1260.0 * font_scale
-	var content_width: float = content_shell.size.x
 	# Antes do primeiro frame estima a largura porque o container ainda pode medir zero.
-	if content_width <= 0.0:
-		content_width = viewport_size.x - (sidebar.custom_minimum_size.x + (32.0 if compact else 48.0))
-	var effective_content_width := content_width / font_scale
-	var compact_content: bool = effective_content_width < 980.0
-	var web := OS.has_feature("web")
-	if web:
 		# A largura disponível não pode depender da largura mínima do próprio cabeçalho.
-		content_width = viewport_size.x - sidebar.custom_minimum_size.x - SettingsButtonLayout.CONTENT_SAFE_MARGIN - 48.0
-		effective_content_width = content_width / font_scale
-		compact_content = effective_content_width < 980.0
-		header_layout.vertical = effective_content_width < 1150.0
+	var sidebar_and_gaps := sidebar.custom_minimum_size.x + (32.0 if compact else 46.0)
+	var content_width := viewport_size.x - sidebar_and_gaps - SettingsButtonLayout.CONTENT_SAFE_MARGIN
+	var effective_content_width := content_width / font_scale
+	var compact_content := effective_content_width < 980.0
+	header_layout.vertical = effective_content_width < 1150.0
 
 	safe_area.add_theme_constant_override("margin_left", 16 if compact else 24)
 	safe_area.add_theme_constant_override("margin_top", 16 if viewport_size.y < 760.0 else 24)
@@ -506,7 +499,7 @@ func _update_responsive_layout() -> void:
 	safe_area.add_theme_constant_override("margin_right", roundi(SettingsButtonLayout.CONTENT_SAFE_MARGIN))
 	safe_area.add_theme_constant_override("margin_bottom", 16 if viewport_size.y < 760.0 else 24)
 	shell.add_theme_constant_override("separation", 16 if compact else 22)
-	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if web else ScrollContainer.SCROLL_MODE_DISABLED
+	content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	metrics_grid.columns = 1 if effective_content_width < 700.0 else (2 if effective_content_width < 1080.0 else (3 if effective_content_width < 1420.0 else 4))
 	dashboard_body_grid.columns = 1 if effective_content_width < 900.0 else (2 if effective_content_width < 1320.0 else 3)
@@ -518,14 +511,14 @@ func _update_responsive_layout() -> void:
 	perguntas_filters_grid.columns = 1 if effective_content_width < 900.0 else 3
 	get_node("SafeArea/Shell/MainColumn/ContentShell/ContentScroll/PageStack/GerarIAPage/IaFormCard/IaFormMargin/IaFormGrid").columns = 1 if effective_content_width < 980.0 else 2
 	ia_actions_grid.columns = 1 if effective_content_width < 900.0 else (2 if effective_content_width < 1280.0 else 4)
-	header_actions.alignment = BoxContainer.ALIGNMENT_BEGIN if compact_content else BoxContainer.ALIGNMENT_END
-	header_actions.add_theme_constant_override("separation", 8 if compact_content else 12)
+	header_actions.alignment = FlowContainer.ALIGNMENT_BEGIN if compact_content else FlowContainer.ALIGNMENT_END
+	header_actions.add_theme_constant_override("h_separation", 8 if compact_content else 12)
+	header_actions.add_theme_constant_override("v_separation", 8)
 	seletor_salas.custom_minimum_size = Vector2(180.0 if compact_content else 250.0, 44.0)
 	botao_atualizar_salas_header.custom_minimum_size = Vector2(140.0 if compact_content else 150.0, 44.0)
 	botao_sair.custom_minimum_size = Vector2(140.0 if compact_content else 160.0, 44.0)
 	header.custom_minimum_size.y = 116.0 + roundf(36.0 * (font_scale - 1.0))
-	current_room_badge.visible = not web and effective_content_width >= 760.0
-	sidebar.size.x = 278.0 if sidebar_expanded else 94.0
+	current_room_badge.visible = not OS.has_feature("web") and effective_content_width >= 760.0
 	_configure_action_groups()
 
 func _configure_action_groups() -> void:
@@ -569,7 +562,8 @@ func _configure_action_grid(grid: GridContainer, buttons: Array) -> void:
 		button.clip_text = false
 		button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 
-func _on_font_scale_changed(_value: float) -> void:
+func _on_font_scale_changed(_value: float) -> void :
+	call_deferred("_apply_sidebar_styles")
 	call_deferred("_update_responsive_layout")
 
 func _on_sidebar_toggle_pressed() -> void:
@@ -577,10 +571,13 @@ func _on_sidebar_toggle_pressed() -> void:
 	_apply_sidebar_styles()
 	call_deferred("_update_responsive_layout")
 
-func _apply_sidebar_styles() -> void:
 	# Expansao controla largura, textos e estado ativo de toda a navegacao.
-	sidebar.custom_minimum_size.x = 278 if sidebar_expanded else 94
-	sidebar.size.x = sidebar.custom_minimum_size.x
+func _apply_sidebar_styles() -> void :
+
+	var sidebar_width := 278.0 if sidebar_expanded else 112.0
+	var top_row := sidebar_toggle.get_parent() as HBoxContainer
+	top_row.get_node("BrandIcon").visible = sidebar_expanded
+	top_row.alignment = BoxContainer.ALIGNMENT_BEGIN if sidebar_expanded else BoxContainer.ALIGNMENT_CENTER
 	sidebar_description.visible = sidebar_expanded
 	sidebar_brand_title.visible = sidebar_expanded
 	sidebar_brand_subtitle.visible = sidebar_expanded
@@ -597,6 +594,10 @@ func _apply_sidebar_styles() -> void:
 	}
 
 	# Percorre cada pagina para aplicar visibilidade e destaque correspondente.
+	var panel_padding := sidebar.get_theme_stylebox("panel").get_minimum_size().x
+	var margin_padding := sidebar_margin.get_theme_constant("margin_left") + sidebar_margin.get_theme_constant("margin_right")
+	var scrollbar_width := sidebar_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+
 	for view_name in buttons.keys():
 		var button: Button = buttons[view_name]
 		var label: Label = button.get_node("Layout/Label") as Label
@@ -604,6 +605,11 @@ func _apply_sidebar_styles() -> void:
 		label.visible = sidebar_expanded
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_apply_sidebar_button_style(button, label, icon, view_name == current_view)
+		if sidebar_expanded:
+			var layout := label.get_parent() as HBoxContainer
+			var layout_padding := layout.offset_left - layout.offset_right
+			sidebar_width = maxf(sidebar_width, layout.get_combined_minimum_size().x + layout_padding + panel_padding + margin_padding + scrollbar_width)
+	sidebar.custom_minimum_size.x = ceilf(sidebar_width)
 
 func _apply_sidebar_button_style(button: Button, label: Label, icon: TextureRect, active: bool) -> void:
 	var background := _tint_color(COLOR_SIDEBAR, 0.025)

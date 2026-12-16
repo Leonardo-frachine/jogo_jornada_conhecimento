@@ -157,8 +157,9 @@ func import_questions_spreadsheet_bytes(file_name: String, content: PackedByteAr
 		"contentBase64": Marshalls.raw_to_base64(content),
 	}, IMPORT_REQUEST_TIMEOUT_SECONDS)
 
-func create_progress(jogador_id: int, pergunta_id: int, acertou: bool, fase: int, sala_id: int = 0, sala_codigo: String = "", casa_atual: int = 0, status_partida: String = "", resposta_escolhida: String = "") -> Dictionary:
 	# Campos opcionais viram null para o backend resolver a sala pelo identificador disponivel.
+func create_progress(jogador_id: int, pergunta_id: int, acertou: bool, fase: int, sala_id: int = 0, sala_codigo: String = "", casa_atual: int = 0, status_partida: String = "", resposta_escolhida: String = "", challenge_roll: int = 0) -> Dictionary:
+
 	var payload: Dictionary = {
 		"jogadorId": jogador_id,
 		"perguntaId": pergunta_id,
@@ -171,6 +172,9 @@ func create_progress(jogador_id: int, pergunta_id: int, acertou: bool, fase: int
 	if casa_atual > 0:
 		payload["casaAtual"] = casa_atual
 	# Status vazio deixa o servidor aplicar a regra oficial de resposta em andamento.
+	if challenge_roll > 0:
+		payload["desafioDado"] = challenge_roll
+
 	if not status_partida.strip_edges().is_empty():
 		payload["statusPartida"] = status_partida.strip_edges().to_lower()
 	# A letra original permite ao backend validar o acerto e compor relatorios auditaveis.

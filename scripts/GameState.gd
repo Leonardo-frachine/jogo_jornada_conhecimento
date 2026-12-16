@@ -204,7 +204,7 @@ func register_answer(correct: bool, house_index: int) -> int:
 	last_feedback = "Resposta incorreta! %d pontos." % score_delta
 	return score_delta
 
-func submit_answer_result(correct: bool, house_index: int, selected_option_index: int = -1) -> Dictionary:
+func submit_answer_result(correct: bool, house_index: int, selected_option_index: int = -1, challenge_roll: int = 0) -> Dictionary:
 	sync_warning = ""
 
 	# Sem sessao remota pronta nao existe jogador para receber o progresso.
@@ -233,7 +233,8 @@ func submit_answer_result(correct: bool, house_index: int, selected_option_index
 		room_code,
 		casa_atual,
 		STATUS_JOGANDO,
-		resposta_escolhida
+		resposta_escolhida,
+		challenge_roll
 	)
 	# Falha de sincronizacao restaura a ultima pontuacao confirmada pelo servidor.
 	if not response.get("ok", false):
@@ -311,13 +312,7 @@ func get_question_for_house(house_index: int) -> Dictionary:
 	current_question = _select_question_for_house(house_index)
 	return current_question.duplicate(true)
 
-func get_challenge_question_for_house(house_index: int) -> Dictionary:
 	# Casa-desafio pede uma dificuldade acima, limitada ao nivel maximo.
-	var challenge_level := mini(get_level_for_house(house_index) + 1, 4)
-	current_question = _select_question_for_level(house_index, challenge_level)
-	current_question["is_challenge"] = true
-	return current_question.duplicate(true)
-
 func register_imported_questions(payload: Variant) -> int:
 	var normalized_questions: Array[Dictionary] = _normalize_questions(payload)
 	var imported_count := 0

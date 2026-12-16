@@ -73,7 +73,10 @@ func _apply_control(control: Control) -> void:
 		if label.autowrap_mode != TextServer.AUTOWRAP_OFF:
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-func _prepare_button(button: Button, scaled_font_size: int) -> void:
+func _prepare_button(button: Button, scaled_font_size: int) -> void :
+
+	if button.get_meta("ui_compact_button", false):
+		return
 	button.clip_text = false
 	button.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	# A largura minima do texto deve participar do layout dos toolbars e grids.

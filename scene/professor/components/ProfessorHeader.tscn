@@ -22,19 +22,22 @@ theme_override_constants/separation = 6
 [node name="PageTitle" type="Label" parent="Margin/HeaderLayout/TitleColumn" unique_id=1132088989]
 layout_mode = 2
 text = "Dashboard"
+autowrap_mode = 3
 
 [node name="PageSubtitle" type="Label" parent="Margin/HeaderLayout/TitleColumn" unique_id=824750953]
 layout_mode = 2
 text = "Professor:"
+autowrap_mode = 3
 
 [node name="StatusLabel" type="Label" parent="Margin/HeaderLayout/TitleColumn" unique_id=232166565]
 layout_mode = 2
 text = "Painel pronto."
 autowrap_mode = 3
 
-[node name="Actions" type="HBoxContainer" parent="Margin/HeaderLayout" unique_id=2005403603]
+[node name="Actions" type="HFlowContainer" parent="Margin/HeaderLayout" unique_id=2005403603]
 layout_mode = 2
-theme_override_constants/separation = 12
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
 alignment = 2
 
 [node name="CurrentRoomBadge" type="PanelContainer" parent="Margin/HeaderLayout/Actions" unique_id=176859476]

@@ -2,6 +2,7 @@ extends CharacterBody2D
 
 # Peao local: conhece a sequencia de casas e anima cada passo ate o destino.
 signal step_reached(house_index: int)
+signal movement_started
 signal movement_finished
 
 var board_positions: Array[Vector2] = []
@@ -42,11 +43,15 @@ func move_to_house(target_house: int) -> void:
 	target_house = clampi(target_house, 1, board_positions.size())
 	moving = true
 	# Define se avanca ou recua e visita cada casa intermediaria.
+	movement_started.emit()
+
 	var direction := 1 if target_house > current_house else -1
 	# Cada iteracao corresponde a um passo real do peao no tabuleiro.
 	while current_house != target_house:
 		current_house += direction
 		await _move_to_position(board_positions[current_house - 1])
+
+		global_position = board_positions[current_house - 1]
 		step_reached.emit(current_house)
 	moving = false
 	_play_idle()
