@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 import { toBoolean, trimUppercaseString } from '../../common/transformers';
@@ -53,6 +54,13 @@ export class CriarProgressoDto {
   @Min(1)
   @IsOptional()
   casaAtual?: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(6)
+  @IsOptional()
+  desafioDado?: number;
 
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,

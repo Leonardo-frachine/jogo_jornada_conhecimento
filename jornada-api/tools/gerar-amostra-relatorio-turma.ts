@@ -163,6 +163,8 @@ function questoesParaRevisar(): QuestaoParaRevisarTurma[] {
         perguntaId: pergunta.id,
         titulo: pergunta.titulo,
         enunciado: pergunta.enunciado,
+        respostaCorretaLetra: 'B',
+        respostaCorretaTexto: 'Resposta correta',
         materia: pergunta.materia,
         dificuldade: pergunta.dificuldade,
         respondidas: itens.length,

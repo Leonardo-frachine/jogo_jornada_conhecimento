@@ -672,12 +672,17 @@ export class RelatorioTurmaPdfService {
     indice: number,
     relatorio: RelatorioTurma,
   ): void {
+    const textoOpcoes = { width: CONTENT_WIDTH - 36, lineGap: 1 };
+    const alternativa = [
+      questao.respostaCorretaLetra && `${questao.respostaCorretaLetra})`,
+      questao.respostaCorretaTexto || 'Texto não disponível',
+    ].filter(Boolean).join(' ');
+    const gabarito = `Alternativa correta: ${alternativa}`;
     doc.font('Helvetica').fontSize(8.2);
-    const alturaEnunciado = doc.heightOfString(questao.enunciado, {
-      width: CONTENT_WIDTH - 36,
-      lineGap: 1,
-    });
-    const altura = 61 + alturaEnunciado;
+    const alturaEnunciado = doc.heightOfString(questao.enunciado, textoOpcoes);
+    doc.font('Helvetica-Bold').fontSize(8.5);
+    const alturaGabarito = doc.heightOfString(gabarito, textoOpcoes);
+    const altura = 67 + alturaEnunciado + alturaGabarito;
     const novaPagina = this.garantirEspaco(doc, altura + 12, relatorio);
     if (novaPagina) {
       doc
@@ -729,10 +734,12 @@ export class RelatorioTurmaPdfService {
       .font('Helvetica')
       .fontSize(8.2)
       .fillColor(COLORS.ink)
-      .text(questao.enunciado, PAGE_MARGIN + 18, y + 45, {
-        width: CONTENT_WIDTH - 36,
-        lineGap: 1,
-      });
+      .text(questao.enunciado, PAGE_MARGIN + 18, y + 45, textoOpcoes);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(COLORS.navy)
+      .text(gabarito, PAGE_MARGIN + 18, y + 52 + alturaEnunciado, textoOpcoes);
     doc.y = y + altura + 10;
   }
 

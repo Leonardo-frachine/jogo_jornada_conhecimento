@@ -485,6 +485,8 @@ export class RelatoriosService {
         perguntaId: grupo.referencia.perguntaId,
         titulo: grupo.referencia.perguntaTitulo,
         enunciado: grupo.referencia.perguntaEnunciado,
+        respostaCorretaLetra: grupo.referencia.respostaCorretaLetra,
+        respostaCorretaTexto: grupo.referencia.respostaCorretaTexto,
         materia: grupo.referencia.materia,
         dificuldade: grupo.referencia.dificuldade,
         respondidas: grupo.respondidas,

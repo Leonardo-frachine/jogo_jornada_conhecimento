@@ -16,6 +16,8 @@ type ProgressoComPontuacaoTotal = Progresso & {
   pontuacaoTotal: number;
 };
 
+const CASAS_DESAFIO = [5, 10, 15, 20, 25];
+
 /**
  * Registra cada resposta como evento historico e atualiza o estado resumido do jogador.
  * A transacao garante que resposta, posicao, status e pontuacao permaneçam coerentes.
@@ -40,6 +42,7 @@ export class ProgressoService {
       salaId,
       salaCodigo,
       casaAtual,
+      desafioDado,
       respostaEscolhida,
     } = criarProgressoDto;
 
@@ -57,6 +60,10 @@ export class ProgressoService {
 
       const jogador = await jogadorRepository.findOne({
         where: { id: jogadorId },
+        lock:
+          manager.connection.options.type === 'postgres'
+            ? { mode: 'pessimistic_write' }
+            : undefined,
       });
 
       // Nao registra resposta para uma identidade que deixou de existir.
@@ -141,11 +148,20 @@ export class ProgressoService {
         ? pontuacaoPergunta
         : -Math.round(pontuacaoPergunta / 2);
       const respostaCorretaNormalizada = pergunta.respostaCorreta.toUpperCase();
-      // Posicao nunca pode ser anterior ao inicio do tabuleiro.
-      const casaAtualNormalizada = Math.max(
-        1,
-        Number(casaAtual ?? jogador.casaAtual ?? 1),
-      );
+      const casaOrigem = jogador.casaAtual ?? 1;
+      let casaRecuo: number | undefined;
+      if (desafioDado != null) {
+        casaRecuo = Math.max(1, casaOrigem - desafioDado);
+        if (
+          acertou ||
+          jogador.statusPartida === PARTIDA_STATUS.FINALIZADO ||
+          !CASAS_DESAFIO.includes(casaOrigem) ||
+          casaAtual !== casaRecuo
+        ) {
+          throw new BadRequestException('Recuo da casa-desafio inválido para esta jogada.');
+        }
+      }
+      const casaAtualNormalizada = Math.max(1, Number(casaAtual ?? casaOrigem));
       const statusPartidaNormalizado = this.normalizarStatusDeResposta();
 
       // Salva primeiro o evento imutavel que servira de historico e auditoria.
@@ -180,11 +196,11 @@ export class ProgressoService {
 
       const progressoSalvo = await progressoRepository.save(progresso);
 
-      // O resumo do jogador avanca fase/casa e preserva uma partida ja finalizada.
+      // Só o recuo validado pode reduzir a fase e a casa registradas.
       await jogadorRepository.update(jogador.id, {
         salaId: sala?.id ?? jogador.salaId ?? null,
-        faseAtual: Math.max(jogador.faseAtual, fase),
-        casaAtual: Math.max(jogador.casaAtual ?? 1, casaAtualNormalizada),
+        faseAtual: casaRecuo === undefined ? Math.max(jogador.faseAtual, fase) : fase,
+        casaAtual: casaRecuo ?? Math.max(casaOrigem, casaAtualNormalizada),
         statusPartida:
           jogador.statusPartida === PARTIDA_STATUS.FINALIZADO
             ? PARTIDA_STATUS.FINALIZADO

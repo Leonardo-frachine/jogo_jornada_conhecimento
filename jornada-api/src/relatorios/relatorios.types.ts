@@ -107,6 +107,8 @@ export type QuestaoParaRevisarTurma = {
   perguntaId: number;
   titulo: string;
   enunciado: string;
+  respostaCorretaLetra: string;
+  respostaCorretaTexto: string;
   materia: string;
   dificuldade: string;
   respondidas: number;
