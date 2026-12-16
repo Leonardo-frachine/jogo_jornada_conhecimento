@@ -254,7 +254,7 @@ func _on_botao_acao_pressed() -> void:
 		ScreenKit.set_status(status_box, "O servidor não enviou os dados do professor. Tente novamente.", STATUS_ERROR)
 		return
 
-	ProfessorSession.start_session(professor)
+	ProfessorSession.start_session(professor, str(payload.get("token", "")))
 	ScreenKit.set_status(status_box, "Acesso liberado. Abrindo o painel…", STATUS_OK)
 	await get_tree().create_timer(0.35).timeout
 	get_tree().change_scene_to_file("res://scene/painel_professor.tscn")

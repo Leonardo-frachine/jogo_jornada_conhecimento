@@ -199,6 +199,7 @@ func _request_json(method: HTTPClient.Method, path: String, payload: Variant = n
 	var headers: PackedStringArray = PackedStringArray([
 		"Accept: application/json",
 	])
+	_append_auth_header(headers)
 	var body: String = ""
 	# GETs sem payload mantem corpo vazio; demais chamadas serializam JSON.
 	if payload != null:
@@ -243,6 +244,7 @@ func _request_binary(path: String, accept_type: String) -> Dictionary:
 	request.timeout = REPORT_REQUEST_TIMEOUT_SECONDS
 	add_child(request)
 	var headers := PackedStringArray(["Accept: %s" % accept_type])
+	_append_auth_header(headers)
 	var error := request.request(_build_url(path), headers, HTTPClient.METHOD_GET)
 	if error != OK:
 		request.queue_free()
@@ -282,6 +284,12 @@ func _extract_download_filename(headers: PackedStringArray) -> String:
 		var value := header.substr(marker_index + "filename=".length()).strip_edges()
 		return value.trim_prefix("\"").trim_suffix("\"")
 	return ""
+
+func _append_auth_header(headers: PackedStringArray) -> void:
+	# Rotas do professor conferem o token; rotas do aluno ignoram o cabecalho.
+	var token: String = ProfessorSession.auth_token
+	if not token.is_empty():
+		headers.append("Authorization: Bearer %s" % token)
 
 func _build_url(path: String) -> String:
 	var normalized_path: String = path if path.begins_with("/") else "/%s" % path

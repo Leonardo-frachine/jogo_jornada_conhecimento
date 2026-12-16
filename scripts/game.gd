@@ -18,7 +18,9 @@ const DICE_RESULT_HOLD_SECONDS := 1.0
 const QUESTION_TIMER_WARNING_SECONDS := 10
 const QUESTION_TIMER_DANGER_SECONDS := 5
 const CHALLENGE_HOUSES: Array[int] = [5, 10, 15, 20, 25]
-const ROOM_PLAYERS_REFRESH_SECONDS := 3.0
+# 8 s reduz a carga do servidor (~0,33 -> ~0,13 req/s por aluno); a propria jogada atualiza na hora.
+# No navegador, aba em segundo plano para o loop do Godot, entao o polling pausa sozinho.
+const ROOM_PLAYERS_REFRESH_SECONDS := 8.0
 const TOKEN_RATIO := 0.62
 const REMOTE_PLAYER_TEXTURE_PATHS: Array[String] = [
 	"res://imagens/personagens_animais/cachorro.png",
