@@ -8,6 +8,42 @@
 > implementadas e testadas primeiro para o navegador. Windows/Android não são foco agora: continuam
 > funcionando com a URL padrão, mas não recebem trabalho específico neste plano.
 
+## Situação da implementação (16/12/2026)
+
+| Fase | Situação | Onde |
+| --- | --- | --- |
+| 0 – Segurança (JWT, posse de sala, papel admin, limites) | ✅ pronta | `jornada-api/src/auth` |
+| 1 – Configurações por servidor + painel `/admin` | ✅ pronta | `jornada-api/src/configuracoes`, `jornada-api/src/admin` |
+| 2 – Escola/servidor pelo link `?escola=` na versão Web | ✅ pronta | `deploy/web/index.template.html`, `scripts/ApiClient.gd` |
+| 3 – Diretório central de escolas e servidores | ✅ pronta | `jornada-api/src/diretorio` |
+| 4.1 – Polling 8 s (tabuleiro) e 10 s (painel do professor) | ✅ pronta | `scripts/game.gd`, `scripts/painel_professor.gd` |
+| 4.2+ – Postgres, vários processos, teste de carga realista | ⏳ pendente | produção ainda usa SQLite |
+| 5 – Observabilidade | ⏳ pendente | |
+
+### Como usar
+
+1. **Criar o primeiro administrador** (no servidor, com um professor já cadastrado):
+   `npm run admin:promover -- email@escola.com` (para retirar: `--remover`).
+2. **Abrir o painel:** `https://<servidor-da-api>/admin` e entrar com essa conta.
+3. **Chave do Gemini:** aba *Inteligência artificial* → colar a chave → *Salvar* → *Testar agora*.
+   Os segredos são cifrados com `CONFIG_MASTER_KEY` (ou `JWT_SECRET`): defina essa variável no `.env`
+   antes; trocá-la depois exige informar a chave do Gemini de novo.
+4. **Escolas:** aba *Escolas e servidores* → cadastrar o servidor (endereço da API) → cadastrar a escola
+   com um código → *Copiar link* ou *QR Code*. O link fica `<jogo>/?escola=<código>`.
+5. **Modo obrigatório:** quando todos usarem a versão do jogo com token, aba *Segurança* →
+   `obrigatorio`.
+
+### Publicar a versão Web
+
+```bash
+godot --headless --path . --export-release "Web" build/web/jornada-AAAAMMDDHH.html   # Godot 4.6.1
+node deploy/web/montar-release.mjs build/web jornada-AAAAMMDDHH                      # DIRETORIO_URL opcional
+```
+
+A pasta `build/web` fica pronta para ir para `~/jornada-web-homologacao/releases/<release>` no S10.
+O fonte da build publicada em 03/12 (jornada-2026120308) não estava versionado; foi recuperado da própria
+build e conferido (decompilado igual ao publicado, exceto pelo token e pelo polling).
+
 ## 1. Objetivo
 
 1. **Painel de administração** para configurar itens técnicos hoje fixos em código ou no `.env`:
