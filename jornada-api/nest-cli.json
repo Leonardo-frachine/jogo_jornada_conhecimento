@@ -8,6 +8,10 @@
       {
         "include": "relatorios/assets/*.png",
         "watchAssets": true
+      },
+      {
+        "include": "admin/painel/*.html",
+        "watchAssets": true
       }
     ]
   }

@@ -1,5 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfiguracoesService } from '../configuracoes/configuracoes.service';
 import { PerguntasAiService } from './perguntas-ai.service';
+
+// Sem banco no teste: as configuracoes caem nas variaveis de ambiente, como no servidor.
+const configuracoesPorAmbiente = {
+  obter: (chave: string) =>
+    Promise.resolve(
+      (
+        {
+          'ia.gemini.chave': process.env.GEMINI_API_KEY ?? '',
+          'ia.gemini.modelo': process.env.GEMINI_MODEL ?? '',
+        } as Record<string, string>
+      )[chave] ?? '',
+    ),
+  obterBooleano: () => Promise.resolve(process.env.IA_ENABLED === 'true'),
+};
 
 jest.mock('@google/genai', () => ({
   GoogleGenAI: jest.fn().mockImplementation(() => ({
@@ -32,7 +47,10 @@ describe('PerguntasAiService', () => {
     }));
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [PerguntasAiService],
+      providers: [
+        PerguntasAiService,
+        { provide: ConfiguracoesService, useValue: configuracoesPorAmbiente },
+      ],
     }).compile();
 
     service = module.get<PerguntasAiService>(PerguntasAiService);

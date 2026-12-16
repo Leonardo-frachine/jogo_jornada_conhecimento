@@ -18,6 +18,7 @@ import { LimiteRequisicoesGuard } from '../auth/limite-requisicoes.guard';
 import { GerarPerguntasIaDto } from './dto/gerar-perguntas-ia.dto';
 import { PerguntasService } from './perguntas.service';
 import { PerguntasAiService } from './perguntas-ai.service';
+import { LimiteIaService } from './limite-ia.service';
 import { AtualizarPerguntaDto } from './dto/atualizar-pergunta.dto';
 import { CriarPerguntaDto } from './dto/criar-pergunta.dto';
 import { ImportarPerguntasCsvDto } from './dto/importar-perguntas-csv.dto';
@@ -30,6 +31,7 @@ export class PerguntasController {
   constructor(
     private readonly perguntasService: PerguntasService,
     private readonly perguntasAiService: PerguntasAiService,
+    private readonly limiteIaService: LimiteIaService,
   ) {}
 
   @Post()
@@ -68,11 +70,19 @@ export class PerguntasController {
   @UseGuards(LimiteRequisicoesGuard)
   @Throttle({ padrao: { limit: 10, ttl: 600_000 } })
   async gerarComIa(@Body() gerarPerguntasIaDto: GerarPerguntasIaDto) {
-    // Valida a sala antes de consumir quota do provedor de IA.
-    await this.perguntasService.validarSalaExistente(
+    // Valida a sala e o limite do professor antes de consumir quota do provedor de IA.
+    const sala = await this.perguntasService.validarSalaExistente(
       gerarPerguntasIaDto.salaId,
     );
-    return this.perguntasAiService.gerarPerguntas(gerarPerguntasIaDto);
+    await this.limiteIaService.garantirDisponivel(sala.professorId);
+    const resultado =
+      await this.perguntasAiService.gerarPerguntas(gerarPerguntasIaDto);
+    await this.limiteIaService.registrar(
+      sala.professorId,
+      sala.id,
+      resultado.total,
+    );
+    return resultado;
   }
 
   @Post('salvar-geradas')

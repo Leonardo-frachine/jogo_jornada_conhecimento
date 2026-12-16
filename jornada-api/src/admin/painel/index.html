@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Administração · Jornada do Conhecimento</title>
+<style>
+  :root {
+    --fundo: #f4f6f3; --superficie: #ffffff; --borda: #dfe5dd; --texto: #17241c; --suave: #5b6b60;
+    --marca: #1f5a3d; --marca-escura: #142a20; --marca-clara: #e5f0e8; --perigo: #b3261e; --perigo-claro: #fbe9e7;
+    --aviso: #8a5a00; --aviso-claro: #fff4dc; --ok: #1e6b3a; --ok-claro: #e3f3e8; --raio: 10px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: var(--fundo);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-size: 15px; line-height: 1.45; }
+  header { background: var(--marca-escura); color: #fff; padding: 14px 24px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .info { color: #c9dccf; font-size: 13px; }
+  header .direita { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+  nav[role=tablist] { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--borda); margin-bottom: 20px; }
+  nav button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; font: inherit; color: var(--suave); cursor: pointer; }
+  nav button[aria-selected=true] { color: var(--marca); border-bottom-color: var(--marca); font-weight: 600; }
+  section.painel { display: none; } section.painel.ativo { display: block; }
+  h2 { font-size: 18px; margin: 0 0 4px; } h3 { font-size: 15px; margin: 0; }
+  .descricao { color: var(--suave); margin: 0 0 16px; font-size: 14px; }
+  .cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: 16px 18px; margin-bottom: 12px; }
+  .grade { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin-bottom: 20px; }
+  .metrica .valor { font-size: 26px; font-weight: 650; } .metrica .rotulo { color: var(--suave); font-size: 13px; }
+  .config { display: grid; grid-template-columns: 1fr minmax(240px, 340px); gap: 8px 20px; align-items: start; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .selo { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--marca-clara); color: var(--marca); margin-left: 6px; vertical-align: middle; font-weight: 500; }
+  .selo.servidor { background: #eef1f8; color: #34446b; } .selo.padrao { background: #f0f0f0; color: #555; }
+  .selo.erro { background: var(--perigo-claro); color: var(--perigo); } .selo.ok { background: var(--ok-claro); color: var(--ok); }
+  label { display: block; font-weight: 550; margin-bottom: 4px; font-size: 14px; }
+  .visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  input, select { width: 100%; font: inherit; padding: 9px 10px; border: 1px solid #b9c4bb; border-radius: 8px; background: #fff; color: var(--texto); min-height: 40px; }
+  input[type=checkbox] { width: auto; min-height: 0; transform: scale(1.3); margin-right: 8px; }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #7fb495; outline-offset: 2px; }
+  button.botao { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--marca); background: var(--marca); color: #fff; cursor: pointer; min-height: 40px; }
+  button.botao.secundario { background: #fff; color: var(--marca); }
+  button.botao.perigo { background: #fff; color: var(--perigo); border-color: var(--perigo); }
+  button.botao:disabled { opacity: .55; cursor: progress; }
+  header button.botao { background: transparent; border-color: #c9dccf; color: #fff; }
+  .tabela { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+  th { color: var(--suave); font-weight: 600; font-size: 13px; }
+  .linha-form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; margin-top: 14px; }
+  .mensagem { padding: 10px 12px; border-radius: 8px; margin: 10px 0; font-size: 14px; }
+  .mensagem.erro { background: var(--perigo-claro); color: var(--perigo); } .mensagem.ok { background: var(--ok-claro); color: var(--ok); }
+  .mensagem.aviso { background: var(--aviso-claro); color: var(--aviso); }
+  #login { max-width: 380px; margin: 64px auto; padding: 0 16px; }
+  #login .cartao { padding: 24px; } #login h2 { margin-bottom: 14px; }
+  #login form > div { margin-bottom: 12px; }
+  .oculto { display: none !important; }
+  .qrcode img { width: 220px; height: 220px; display: block; margin: 10px 0; background: #fff; }
+  code { background: #eef2ee; padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
+  @media (max-width: 720px) { .config { grid-template-columns: 1fr; } header .direita { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jornada do Conhecimento · Administração</h1>
+  <span class="info" id="cabecalho-instancia"></span>
+  <div class="direita oculto" id="cabecalho-usuario">
+    <span class="info" id="nome-usuario"></span>
+    <button class="botao" type="button" id="botao-sair">Sair</button>
+  </div>
+</header>
+
+<div id="login">
+  <div class="cartao">
+    <h2>Entrar no painel</h2>
+    <p class="descricao">Use a conta de um professor com papel de administrador.</p>
+    <form id="form-login" novalidate>
+      <div><label for="login-email">E-mail</label><input id="login-email" type="email" autocomplete="username" required></div>
+      <div><label for="login-senha">Senha</label><input id="login-senha" type="password" autocomplete="current-password" required></div>
+      <button class="botao" type="submit" id="botao-entrar">Entrar</button>
+      <div id="login-mensagem" role="alert"></div>
+    </form>
+  </div>
+</div>
+
+<main id="app" class="oculto">
+  <nav role="tablist" aria-label="Seções do painel">
+    <button role="tab" type="button" data-aba="geral" aria-selected="true">Visão geral</button>
+    <button role="tab" type="button" data-aba="ia" aria-selected="false">Inteligência artificial</button>
+    <button role="tab" type="button" data-aba="seguranca" aria-selected="false">Segurança</button>
+    <button role="tab" type="button" data-aba="servidor" aria-selected="false">Servidor</button>
+    <button role="tab" type="button" data-aba="escolas" aria-selected="false">Escolas e servidores</button>
+    <button role="tab" type="button" data-aba="auditoria" aria-selected="false">Auditoria</button>
+  </nav>
+  <div id="mensagem-global" role="status" aria-live="polite"></div>
+
+  <section class="painel ativo" id="aba-geral" role="tabpanel" aria-label="Visão geral">
+    <h2>Visão geral</h2>
+    <p class="descricao">Situação deste servidor agora. Atualiza ao abrir a aba.</p>
+    <div class="grade" id="metricas"></div>
+    <div class="cartao" id="servidor-info"></div>
+  </section>
+
+  <section class="painel" id="aba-ia" role="tabpanel" aria-label="Inteligência artificial">
+    <h2>Inteligência artificial</h2>
+    <p class="descricao">A chave do Gemini fica só no servidor, criptografada. O jogo nunca a recebe.</p>
+    <div id="config-ia"></div>
+    <div class="cartao">
+      <h3>Testar conexão com o Gemini</h3>
+      <p class="descricao">Confere se a chave e o modelo atuais são aceitos, sem gastar cota de geração.</p>
+      <button class="botao secundario" type="button" id="botao-testar-ia">Testar agora</button>
+      <div id="resultado-teste-ia" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="painel" id="aba-seguranca" role="tabpanel" aria-label="Segurança">
+    <h2>Segurança</h2>
+    <p class="descricao">Quando todos estiverem usando a versão do jogo com login por token, mude para <strong>obrigatorio</strong>.</p>
+    <div id="config-seguranca"></div>
+  </section>
+
+  <section class="painel" id="aba-servidor" role="tabpanel" aria-label="Servidor">
+    <h2>Servidor</h2>
+    <p class="descricao">Identificação deste servidor e endereço usado nos links das escolas.</p>
+    <div id="config-servidor"></div>
+  </section>
+
+  <section class="painel" id="aba-escolas" role="tabpanel" aria-label="Escolas e servidores">
+    <h2>Escolas e servidores</h2>
+    <p class="descricao">Cada escola usa o link <code>?escola=código</code>. A página do jogo consulta este diretório e passa a usar o servidor da escola. Sem escola, o jogo usa o servidor padrão.</p>
+
+    <div class="cartao">
+      <h3>Servidores</h3>
+      <div id="lista-instancias" class="tabela"></div>
+      <div class="acoes"><button class="botao secundario" type="button" id="botao-saude">Verificar se estão no ar</button></div>
+      <form id="form-instancia" class="linha-form" novalidate>
+        <input type="hidden" id="instancia-id">
+        <div><label for="instancia-nome">Nome</label><input id="instancia-nome" required maxlength="80" placeholder="Rede municipal"></div>
+        <div><label for="instancia-url">Endereço da API</label><input id="instancia-url" required maxlength="200" placeholder="https://api.exemplo.com.br"></div>
+        <div><label for="instancia-ambiente">Ambiente</label>
+          <select id="instancia-ambiente"><option value="producao">produção</option><option value="homologacao">homologação</option><option value="desenvolvimento">desenvolvimento</option></select></div>
+        <div><label><input type="checkbox" id="instancia-ativo" checked>Ativo</label></div>
+        <div class="acoes"><button class="botao" type="submit" id="instancia-salvar">Adicionar servidor</button>
+          <button class="botao secundario oculto" type="button" id="instancia-cancelar">Cancelar</button></div>
+      </form>
+    </div>
+
+    <div class="cartao">
+      <h3>Escolas</h3>
+      <div id="lista-escolas" class="tabela"></div>
+      <form id="form-escola" class="linha-form" novalidate>
+        <input type="hidden" id="escola-id">
+        <div><label for="escola-slug">Código (vai no link)</label><input id="escola-slug" required maxlength="40" placeholder="colegio-exemplo"></div>
+        <div><label for="escola-nome">Nome</label><input id="escola-nome" required maxlength="120" placeholder="Colégio Exemplo"></div>
+        <div><label for="escola-instancia">Servidor</label><select id="escola-instancia" required></select></div>
+        <div><label for="escola-contato">Contato (opcional)</label><input id="escola-contato" maxlength="160"></div>
+        <div><label><input type="checkbox" id="escola-ativo" checked>Ativa</label></div>
+        <div class="acoes"><button class="botao" type="submit" id="escola-salvar">Adicionar escola</button>
+          <button class="botao secundario oculto" type="button" id="escola-cancelar">Cancelar</button></div>
+      </form>
+      <div class="qrcode oculto" id="qrcode"></div>
+    </div>
+  </section>
+
+  <section class="painel" id="aba-auditoria" role="tabpanel" aria-label="Auditoria">
+    <h2>Auditoria</h2>
+    <p class="descricao">Últimas alterações feitas no painel. Valores de segredos nunca são registrados.</p>
+    <div class="cartao tabela" id="lista-auditoria"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const CHAVE_SESSAO = 'jornada-admin-sessao';
+  const $ = (id) => document.getElementById(id);
+  let sessao = null;
+  let instancias = [];
+  let qrAtual = null;
+
+  // Monta elementos sem innerHTML: textos do servidor nunca viram HTML.
+  function el(tag, atributos, ...filhos) {
+    const no = document.createElement(tag);
+    for (const [nome, valor] of Object.entries(atributos || {})) {
+      if (valor === false || valor === null || valor === undefined) continue;
+      if (nome === 'class') no.className = valor;
+      else if (nome.startsWith('on')) no.addEventListener(nome.slice(2), valor);
+      else if (nome === 'checked' || nome === 'selected' || nome === 'disabled') no[nome] = Boolean(valor);
+      else no.setAttribute(nome, valor === true ? '' : String(valor));
+    }
+    for (const filho of filhos.flat()) {
+      if (filho === null || filho === undefined || filho === false) continue;
+      no.append(filho instanceof Node ? filho : document.createTextNode(String(filho)));
+    }
+    return no;
+  }
+
+  function mensagem(alvo, texto, tipo) {
+    const caixa = typeof alvo === 'string' ? $(alvo) : alvo;
+    caixa.replaceChildren(texto ? el('div', { class: 'mensagem ' + (tipo || 'ok') }, texto) : '');
+  }
+
+  async function api(caminho, opcoes) {
+    const config = Object.assign({ method: 'GET' }, opcoes || {});
+    const cabecalhos = { Accept: 'application/json' };
+    if (sessao) cabecalhos.Authorization = 'Bearer ' + sessao.token;
+    let corpoEnvio;
+    if (config.corpo !== undefined) { cabecalhos['Content-Type'] = 'application/json'; corpoEnvio = JSON.stringify(config.corpo); }
+    const resposta = await fetch(caminho, { method: config.method, headers: cabecalhos, body: corpoEnvio });
+    if (resposta.status === 401 && sessao) { sair('Sua sessão expirou. Entre novamente.'); throw new Error('Sessão expirada.'); }
+    if (config.bruto && resposta.ok) return resposta;
+    const tipo = resposta.headers.get('content-type') || '';
+    const corpo = tipo.includes('json') ? await resposta.json() : await resposta.text();
+    if (!resposta.ok) {
+      const texto = corpo && corpo.message
+        ? (Array.isArray(corpo.message) ? corpo.message.join(' ') : corpo.message)
+        : 'Falha na requisição (' + resposta.status + ').';
+      throw new Error(texto);
+    }
+    return corpo;
+  }
+
+  function sair(motivo) {
+    sessao = null;
+    sessionStorage.removeItem(CHAVE_SESSAO);
+    $('app').classList.add('oculto');
+    $('cabecalho-usuario').classList.add('oculto');
+    $('login').classList.remove('oculto');
+    mensagem('login-mensagem', motivo || '', 'aviso');
+    $('login-email').focus();
+  }
+
+  async function entrar(evento) {
+    evento.preventDefault();
+    const email = $('login-email').value.trim();
+    const senha = $('login-senha').value;
+    if (!email || !senha) { mensagem('login-mensagem', 'Informe e-mail e senha.', 'erro'); return; }
+    const botao = $('botao-entrar');
+    botao.disabled = true;
+    try {
+      const resultado = await api('/professores/login', { method: 'POST', corpo: { email, senha } });
+      if (!resultado.professor || resultado.professor.papel !== 'admin') {
+        mensagem('login-mensagem', 'Esta conta não tem acesso de administrador.', 'erro');
+        return;
+      }
+      sessao = { token: resultado.token, nome: resultado.professor.nome };
+      sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+      $('login-senha').value = '';
+      mensagem('login-mensagem', '');
+      iniciar();
+    } catch (erro) {
+      mensagem('login-mensagem', erro.message, 'erro');
+    } finally {
+      botao.disabled = false;
+    }
+  }
+
+  function iniciar() {
+    $('login').classList.add('oculto');
+    $('app').classList.remove('oculto');
+    $('cabecalho-usuario').classList.remove('oculto');
+    $('nome-usuario').textContent = sessao.nome;
+    abrirAba('geral');
+  }
+
+  const carregadores = {
+    geral: carregarGeral,
+    ia: () => carregarConfiguracoes('config-ia', 'Inteligencia artificial'),
+    seguranca: () => carregarConfiguracoes('config-seguranca', 'Seguranca'),
+    servidor: () => carregarConfiguracoes('config-servidor', 'Servidor'),
+    escolas: () => carregarEscolasEServidores(),
+    auditoria: carregarAuditoria,
+  };
+
+  function abrirAba(nome) {
+    for (const botao of document.querySelectorAll('nav [role=tab]')) {
+      botao.setAttribute('aria-selected', String(botao.dataset.aba === nome));
+    }
+    for (const painel of document.querySelectorAll('section.painel')) {
+      painel.classList.toggle('ativo', painel.id === 'aba-' + nome);
+    }
+    mensagem('mensagem-global', '');
+    carregadores[nome]().catch((erro) => mensagem('mensagem-global', erro.message, 'erro'));
+  }
+
+  function abaAtual() {
+    const ativa = document.querySelector('nav [aria-selected=true]');
+    return ativa ? ativa.dataset.aba : 'geral';
+  }
+
+  function formatarDuracao(segundos) {
+    const dias = Math.floor(segundos / 86400);
+    const horas = Math.floor((segundos % 86400) / 3600);
+    const minutos = Math.floor((segundos % 3600) / 60);
+    return (dias ? dias + ' d ' : '') + horas + ' h ' + minutos + ' min';
+  }
+
+  async function carregarGeral() {
+    const status = await api('/admin/status');
+    $('cabecalho-instancia').textContent = status.instancia.nome + ' · ' + status.instancia.ambiente + ' · API ' + status.instancia.versao;
+    const c = status.contagens;
+    const metricas = [
+      ['Alunos jogando agora', c.alunosJogandoAgora, 'Alunos que responderam nos últimos 15 minutos'],
+      ['Respostas em 24 h', c.respostas24h],
+      ['Gerações por IA em 24 h', c.geracoesIa24h],
+      ['Professores', c.professores],
+      ['Salas', c.salas],
+      ['Perguntas ativas', c.perguntasAtivas],
+      ['Jogadores', c.jogadores],
+    ];
+    $('metricas').replaceChildren(...metricas.map(([rotulo, valor, dica]) =>
+      el('div', { class: 'cartao metrica', title: dica || null },
+        el('div', { class: 'valor' }, Number(valor).toLocaleString('pt-BR')),
+        el('div', { class: 'rotulo' }, rotulo))));
+    const s = status.servidor;
+    $('servidor-info').replaceChildren(
+      el('h3', {}, 'Servidor'),
+      el('p', { class: 'descricao' },
+        'Banco ' + s.banco + ' · Node ' + s.node + ' · memória ' + s.memoriaMb + ' MB · no ar há ' +
+        formatarDuracao(s.tempoNoArSegundos) + ' · autenticação em modo ' + status.instancia.autenticacao + '.'));
+  }
+
+  const ORIGENS = {
+    painel: ['definido no painel', ''],
+    servidor: ['vem do servidor (.env)', 'servidor'],
+    padrao: ['valor padrão', 'padrao'],
+  };
+
+  async function carregarConfiguracoes(alvo, grupo) {
+    const lista = (await api('/admin/configuracoes')).filter((item) => item.grupo === grupo);
+    $(alvo).replaceChildren(...lista.map(cartaoConfiguracao));
+  }
+
+  function cartaoConfiguracao(item) {
+    const id = 'cfg-' + item.chave.replace(/[^a-z0-9]/gi, '-');
+    const retorno = el('div', { role: 'status', 'aria-live': 'polite' });
+    let campo;
+    if (item.tipo === 'booleano') {
+      campo = el('label', {}, el('input', { type: 'checkbox', id, checked: item.valor === 'true' }), 'Ativado');
+    } else if (item.tipo === 'opcao') {
+      campo = el('select', { id }, (item.opcoes || []).map((opcao) => el('option', { value: opcao, selected: opcao === item.valor }, opcao)));
+    } else if (item.tipo === 'inteiro') {
+      campo = el('input', { id, type: 'number', min: item.minimo, max: item.maximo, step: 1, value: item.valor });
+    } else if (item.tipo === 'segredo') {
+      campo = el('input', {
+        id, type: 'password', autocomplete: 'off', maxlength: item.tamanhoMaximo || 200,
+        placeholder: item.configurado ? 'Nova chave (substitui a atual)' : 'Cole a chave aqui',
+      });
+    } else {
+      campo = el('input', { id, type: 'text', value: item.valor, maxlength: item.tamanhoMaximo || 200 });
+    }
+    const origem = ORIGENS[item.origem] || ['', ''];
+    const valorAtual = item.tipo === 'segredo'
+      ? el('p', { class: 'descricao' }, item.configurado ? ['Chave em uso: ', el('code', {}, item.valor)] : 'Nenhuma chave configurada.')
+      : null;
+
+    async function salvar() {
+      const entrada = $(id);
+      let valor;
+      if (item.tipo === 'booleano') valor = entrada.checked;
+      else if (item.tipo === 'inteiro') valor = Number(entrada.value);
+      else valor = entrada.value.trim();
+      if (item.tipo === 'segredo' && !valor) { mensagem(retorno, 'Digite a nova chave para salvar.', 'aviso'); return; }
+      try {
+        await api('/admin/configuracoes/' + encodeURIComponent(item.chave), { method: 'PUT', corpo: { valor } });
+        await carregadores[abaAtual()]();
+        mensagem('mensagem-global', 'Salvo: ' + item.titulo + '.', 'ok');
+      } catch (erro) { mensagem(retorno, erro.message, 'erro'); }
+    }
+
+    async function restaurar() {
+      if (!confirm('Voltar "' + item.titulo + '" para o valor do servidor ou padrão?')) return;
+      try {
+        await api('/admin/configuracoes/' + encodeURIComponent(item.chave), { method: 'DELETE' });
+        await carregadores[abaAtual()]();
+        mensagem('mensagem-global', 'Restaurado: ' + item.titulo + '.', 'ok');
+      } catch (erro) { mensagem(retorno, erro.message, 'erro'); }
+    }
+
+    return el('div', { class: 'cartao config' },
+      el('div', {},
+        el('h3', {}, item.titulo, el('span', { class: 'selo ' + origem[1] }, origem[0])),
+        el('p', { class: 'descricao' }, item.descricao),
+        valorAtual),
+      el('div', {},
+        item.tipo === 'booleano' ? campo : [el('label', { for: id, class: 'visualmente-oculto' }, item.titulo), campo],
+        el('div', { class: 'acoes' },
+          el('button', { class: 'botao', type: 'button', onclick: salvar }, 'Salvar'),
+          item.origem === 'painel' ? el('button', { class: 'botao secundario', type: 'button', onclick: restaurar }, 'Restaurar') : null),
+        retorno));
+  }
+
+  async function testarIa() {
+    const botao = $('botao-testar-ia');
+    botao.disabled = true;
+    mensagem('resultado-teste-ia', 'Testando…', 'aviso');
+    try {
+      const resultado = await api('/admin/ia/testar', { method: 'POST' });
+      mensagem('resultado-teste-ia', resultado.mensagem + ' (modelo ' + resultado.modelo + ')', resultado.ok ? 'ok' : 'erro');
+    } catch (erro) {
+      mensagem('resultado-teste-ia', erro.message, 'erro');
+    } finally {
+      botao.disabled = false;
+    }
+  }
+
+  function tabela(cabecalhos, linhas) {
+    return el('table', {},
+      el('thead', {}, el('tr', {}, cabecalhos.map((t) => el('th', { scope: 'col' }, t)))),
+      el('tbody', {}, linhas));
+  }
+
+  async function carregarEscolasEServidores(saude) {
+    instancias = await api('/admin/instancias');
+    const escolas = await api('/admin/escolas');
+    const situacao = new Map((saude || []).map((s) => [s.id, s]));
+
+    $('lista-instancias').replaceChildren(instancias.length === 0
+      ? el('p', { class: 'descricao' }, 'Nenhum servidor cadastrado. Comece cadastrando este mesmo servidor.')
+      : tabela(['Nome', 'Endereço', 'Ambiente', 'Situação', 'Ações'], instancias.map((i) => {
+        const s = situacao.get(i.id);
+        const textoSaude = s ? (s.ok ? 'no ar' : 'fora do ar') + (s.ms !== null ? ' · ' + s.ms + ' ms' : '') + (s.detalhe ? ' · ' + s.detalhe : '') : '—';
+        return el('tr', {},
+          el('td', {}, i.nome, i.ativo ? null : el('span', { class: 'selo padrao' }, 'inativo')),
+          el('td', {}, el('code', {}, i.url)),
+          el('td', {}, i.ambiente),
+          el('td', {}, s ? el('span', { class: 'selo ' + (s.ok ? 'ok' : 'erro') }, textoSaude) : textoSaude),
+          el('td', {}, el('div', { class: 'acoes' },
+            el('button', { class: 'botao secundario', type: 'button', onclick: () => editarInstancia(i) }, 'Editar'),
+            el('button', { class: 'botao perigo', type: 'button', onclick: () => removerInstancia(i) }, 'Remover'))));
+      })));
+
+    const valorSelecionado = $('escola-instancia').value;
+    $('escola-instancia').replaceChildren(...instancias.map((i) =>
+      el('option', { value: i.id, selected: String(i.id) === valorSelecionado }, i.nome + (i.ativo ? '' : ' (inativo)'))));
+
+    $('lista-escolas').replaceChildren(escolas.length === 0
+      ? el('p', { class: 'descricao' }, 'Nenhuma escola cadastrada.')
+      : tabela(['Escola', 'Código', 'Servidor', 'Link', 'Ações'], escolas.map((e) => el('tr', {},
+        el('td', {}, e.nome, e.ativo ? null : el('span', { class: 'selo padrao' }, 'inativa'),
+          e.contato ? el('div', { class: 'descricao' }, e.contato) : null),
+        el('td', {}, el('code', {}, e.slug)),
+        el('td', {}, e.instancia ? e.instancia.nome : '—'),
+        el('td', {}, el('div', { class: 'acoes' },
+          el('button', { class: 'botao secundario', type: 'button', onclick: () => copiar(e.link) }, 'Copiar link'),
+          el('button', { class: 'botao secundario', type: 'button', onclick: () => mostrarQr(e) }, 'QR Code'))),
+        el('td', {}, el('div', { class: 'acoes' },
+          el('button', { class: 'botao secundario', type: 'button', onclick: () => editarEscola(e) }, 'Editar'),
+          el('button', { class: 'botao perigo', type: 'button', onclick: () => removerEscola(e) }, 'Remover')))))));
+  }
+
+  async function copiar(texto) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      mensagem('mensagem-global', 'Link copiado: ' + texto, 'ok');
+    } catch {
+      prompt('Copie o link:', texto);
+    }
+  }
+
+  async function mostrarQr(escola) {
+    try {
+      const resposta = await api('/admin/escolas/' + escola.id + '/qrcode.svg', { bruto: true });
+      if (qrAtual) URL.revokeObjectURL(qrAtual);
+      qrAtual = URL.createObjectURL(await resposta.blob());
+      const caixa = $('qrcode');
+      caixa.classList.remove('oculto');
+      caixa.replaceChildren(
+        el('h3', {}, 'QR Code · ' + escola.nome),
+        el('p', { class: 'descricao' }, escola.link),
+        el('img', { src: qrAtual, alt: 'QR Code do link da escola ' + escola.nome }),
+        el('a', { href: qrAtual, download: 'qrcode-' + escola.slug + '.svg' }, 'Baixar QR Code (SVG)'));
+      caixa.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (erro) {
+      mensagem('mensagem-global', erro.message, 'erro');
+    }
+  }
+
+  function limparFormInstancia() {
+    $('form-instancia').reset();
+    $('instancia-id').value = '';
+    $('instancia-ativo').checked = true;
+    $('instancia-salvar').textContent = 'Adicionar servidor';
+    $('instancia-cancelar').classList.add('oculto');
+  }
+
+  function editarInstancia(i) {
+    $('instancia-id').value = i.id;
+    $('instancia-nome').value = i.nome;
+    $('instancia-url').value = i.url;
+    $('instancia-ambiente').value = i.ambiente;
+    $('instancia-ativo').checked = i.ativo;
+    $('instancia-salvar').textContent = 'Salvar servidor';
+    $('instancia-cancelar').classList.remove('oculto');
+    $('instancia-nome').focus();
+  }
+
+  async function salvarInstancia(evento) {
+    evento.preventDefault();
+    const id = $('instancia-id').value;
+    const corpo = {
+      nome: $('instancia-nome').value.trim(),
+      url: $('instancia-url').value.trim().replace(/\/+$/, ''),
+      ambiente: $('instancia-ambiente').value,
+      ativo: $('instancia-ativo').checked,
+    };
+    try {
+      await api('/admin/instancias' + (id ? '/' + id : ''), { method: id ? 'PATCH' : 'POST', corpo });
+      limparFormInstancia();
+      await carregarEscolasEServidores();
+      mensagem('mensagem-global', 'Servidor salvo.', 'ok');
+    } catch (erro) {
+      mensagem('mensagem-global', erro.message, 'erro');
+    }
+  }
+
+  async function removerInstancia(i) {
+    if (!confirm('Remover o servidor "' + i.nome + '"?')) return;
+    try {
+      await api('/admin/instancias/' + i.id, { method: 'DELETE' });
+      await carregarEscolasEServidores();
+      mensagem('mensagem-global', 'Servidor removido.', 'ok');
+    } catch (erro) {
+      mensagem('mensagem-global', erro.message, 'erro');
+    }
+  }
+
+  function limparFormEscola() {
+    $('form-escola').reset();
+    $('escola-id').value = '';
+    $('escola-ativo').checked = true;
+    $('escola-salvar').textContent = 'Adicionar escola';
+    $('escola-cancelar').classList.add('oculto');
+  }
+
+  function editarEscola(e) {
+    $('escola-id').value = e.id;
+    $('escola-slug').value = e.slug;
+    $('escola-nome').value = e.nome;
+    $('escola-instancia').value = e.instanciaId;
+    $('escola-contato').value = e.contato || '';
+    $('escola-ativo').checked = e.ativo;
+    $('escola-salvar').textContent = 'Salvar escola';
+    $('escola-cancelar').classList.remove('oculto');
+    $('escola-nome').focus();
+  }
+
+  async function salvarEscola(evento) {
+    evento.preventDefault();
+    if (instancias.length === 0) { mensagem('mensagem-global', 'Cadastre um servidor antes da escola.', 'aviso'); return; }
+    const id = $('escola-id').value;
+    const corpo = {
+      slug: $('escola-slug').value.trim().toLowerCase(),
+      nome: $('escola-nome').value.trim(),
+      instanciaId: Number($('escola-instancia').value),
+      contato: $('escola-contato').value.trim(),
+      ativo: $('escola-ativo').checked,
+    };
+    try {
+      await api('/admin/escolas' + (id ? '/' + id : ''), { method: id ? 'PATCH' : 'POST', corpo });
+      limparFormEscola();
+      await carregarEscolasEServidores();
+      mensagem('mensagem-global', 'Escola salva.', 'ok');
+    } catch (erro) {
+      mensagem('mensagem-global', erro.message, 'erro');
+    }
+  }
+
+  async function removerEscola(e) {
+    if (!confirm('Remover a escola "' + e.nome + '"? O link dela deixa de funcionar.')) return;
+    try {
+      await api('/admin/escolas/' + e.id, { method: 'DELETE' });
+      await carregarEscolasEServidores();
+      mensagem('mensagem-global', 'Escola removida.', 'ok');
+    } catch (erro) {
+      mensagem('mensagem-global', erro.message, 'erro');
+    }
+  }
+
+  async function verificarSaude() {
+    const botao = $('botao-saude');
+    botao.disabled = true;
+    try {
+      await carregarEscolasEServidores(await api('/admin/instancias/saude'));
+    } catch (erro) {
+      mensagem('mensagem-global', erro.message, 'erro');
+    } finally {
+      botao.disabled = false;
+    }
+  }
+
+  const ACOES = {
+    'configuracao.definir': 'alterou configuração',
+    'configuracao.restaurar': 'restaurou configuração',
+    'instancia.criar': 'criou servidor',
+    'instancia.editar': 'editou servidor',
+    'instancia.remover': 'removeu servidor',
+    'escola.criar': 'criou escola',
+    'escola.editar': 'editou escola',
+    'escola.remover': 'removeu escola',
+  };
+
+  async function carregarAuditoria() {
+    const lista = await api('/admin/auditoria?limite=100');
+    $('lista-auditoria').replaceChildren(lista.length === 0
+      ? el('p', { class: 'descricao' }, 'Nenhuma alteração registrada.')
+      : tabela(['Quando', 'Professor', 'Ação', 'Item'], lista.map((r) => el('tr', {},
+        el('td', {}, new Date(r.criadoEm).toLocaleString('pt-BR')),
+        el('td', {}, r.professorId ? '#' + r.professorId : '—'),
+        el('td', {}, ACOES[r.acao] || r.acao),
+        el('td', {}, el('code', {}, r.alvo))))));
+  }
+
+  for (const botao of document.querySelectorAll('nav [role=tab]')) {
+    botao.addEventListener('click', () => abrirAba(botao.dataset.aba));
+  }
+  $('form-login').addEventListener('submit', entrar);
+  $('botao-sair').addEventListener('click', () => sair());
+  $('botao-testar-ia').addEventListener('click', testarIa);
+  $('botao-saude').addEventListener('click', verificarSaude);
+  $('form-instancia').addEventListener('submit', salvarInstancia);
+  $('instancia-cancelar').addEventListener('click', limparFormInstancia);
+  $('form-escola').addEventListener('submit', salvarEscola);
+  $('escola-cancelar').addEventListener('click', limparFormEscola);
+
+  fetch('/instancia')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((i) => { if (i && !sessao) $('cabecalho-instancia').textContent = i.nome + ' · ' + i.ambiente; })
+    .catch(() => {});
+
+  try { sessao = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) || 'null'); } catch { sessao = null; }
+  if (sessao && sessao.token) iniciar();
+})();
+</script>
+</body>
+</html>

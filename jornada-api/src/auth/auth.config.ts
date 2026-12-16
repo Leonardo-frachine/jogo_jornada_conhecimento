@@ -1,19 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 
-/**
- * "transicao" (padrao): requisicoes sem token continuam aceitas, como antes da autenticacao,
- * para nao quebrar clientes antigos em cache (PWA). Com token, a identidade e a posse da sala
- * sao sempre conferidas.
- * "obrigatorio": rotas do professor exigem token valido.
- */
-export type ModoAutenticacao = 'transicao' | 'obrigatorio';
-
-export function obterModoAutenticacao(): ModoAutenticacao {
-  return process.env.AUTH_MODE?.trim().toLowerCase() === 'obrigatorio'
-    ? 'obrigatorio'
-    : 'transicao';
-}
+// O modo de autenticacao (transicao/obrigatorio) fica em ConfiguracoesService (auth.modo),
+// alteravel pelo painel de administracao; AUTH_MODE no .env vale ate o painel definir outro.
 
 export const DURACAO_TOKEN = process.env.JWT_EXPIRES_IN?.trim() || '12h';
 

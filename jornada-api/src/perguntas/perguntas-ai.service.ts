@@ -7,6 +7,8 @@ import {
 import { GoogleGenAI } from '@google/genai';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import { CONFIG } from '../configuracoes/configuracoes.catalogo';
+import { ConfiguracoesService } from '../configuracoes/configuracoes.service';
 import { GerarPerguntasIaDto } from './dto/gerar-perguntas-ia.dto';
 import { SalvarPerguntaGeradaDto } from './dto/salvar-perguntas-geradas.dto';
 
@@ -15,6 +17,8 @@ type AlternativeLetter = (typeof ALTERNATIVE_LETTERS)[number];
 
 @Injectable()
 export class PerguntasAiService {
+  constructor(private readonly configuracoes: ConfiguracoesService) {}
+
   /**
    * Solicita perguntas ao Gemini, valida integralmente a resposta e so entao a devolve.
    * Nada gerado pela IA e considerado confiavel antes das validacoes deste servico.
@@ -23,15 +27,16 @@ export class PerguntasAiService {
     total: number;
     perguntas: SalvarPerguntaGeradaDto[];
   }> {
-    this.validarDisponibilidadeIa();
+    await this.validarDisponibilidadeIa();
 
     const client = new GoogleGenAI({
-      apiKey: this.obterApiKeyConfigurada(),
+      apiKey: await this.obterApiKeyConfigurada(),
     });
+    const modelo = await this.obterModeloConfigurado();
 
     try {
       const response = await client.models.generateContent({
-        model: this.obterModeloConfigurado(),
+        model: modelo,
         contents: this.montarPrompt(gerarPerguntasIaDto),
         config: {
           responseMimeType: 'application/json',
@@ -55,17 +60,46 @@ export class PerguntasAiService {
     }
   }
 
-  private validarDisponibilidadeIa(): void {
+  /**
+   * Usado pelo painel de administracao: confere se a chave e o modelo configurados
+   * sao aceitos pelo Gemini, sem gerar conteudo (nao consome cota de geracao).
+   */
+  async testarConexao(): Promise<{
+    ok: boolean;
+    modelo: string;
+    mensagem: string;
+  }> {
+    const modelo = await this.obterModeloConfigurado();
+    try {
+      const client = new GoogleGenAI({
+        apiKey: await this.obterApiKeyConfigurada(),
+      });
+      await client.models.get({ model: modelo });
+      return {
+        ok: true,
+        modelo,
+        mensagem: 'Chave e modelo aceitos pelo Gemini.',
+      };
+    } catch (error) {
+      const mensagem =
+        error instanceof ServiceUnavailableException
+          ? error.message
+          : this.mapearErroDaIa(error).message;
+      return { ok: false, modelo, mensagem };
+    }
+  }
+
+  private async validarDisponibilidadeIa(): Promise<void> {
     // A chave de feature permite desligar custos de IA sem alterar ou republicar codigo.
-    if (process.env.IA_ENABLED !== 'true') {
+    if (!(await this.configuracoes.obterBooleano(CONFIG.IA_HABILITADA))) {
       throw new ServiceUnavailableException(
         'A geracao por IA esta desativada no servidor.',
       );
     }
   }
 
-  private obterApiKeyConfigurada(): string {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+  private async obterApiKeyConfigurada(): Promise<string> {
+    const apiKey = (await this.configuracoes.obter(CONFIG.IA_CHAVE)).trim();
 
     // Sem segredo no servidor nenhuma chamada externa deve ser tentada.
     if (!apiKey) {
@@ -77,9 +111,11 @@ export class PerguntasAiService {
     return apiKey;
   }
 
-  private obterModeloConfigurado(): string {
-    // Usa o modelo configurado ou um padrao conhecido pelo projeto.
-    const configuredModel = process.env.GEMINI_MODEL?.trim();
+  private async obterModeloConfigurado(): Promise<string> {
+    // Usa o modelo configurado (painel ou .env) ou um padrao conhecido pelo projeto.
+    const configuredModel = (
+      await this.configuracoes.obter(CONFIG.IA_MODELO)
+    ).trim();
     return configuredModel && configuredModel !== ''
       ? configuredModel
       : 'gemini-2.5-flash';
@@ -538,7 +574,7 @@ export class PerguntasAiService {
     return 'Erro desconhecido';
   }
 }
-    // Normaliza caixa e espacos para identificar alternativas duplicadas visualmente.
-    // Cada pergunta recebe previamente uma posicao correta balanceada.
-    // Separa a resposta certa dos distratores antes de embaralhar o texto das opcoes.
-    // Insere a correta na posicao balanceada e atualiza a letra correspondente.
+// Normaliza caixa e espacos para identificar alternativas duplicadas visualmente.
+// Cada pergunta recebe previamente uma posicao correta balanceada.
+// Separa a resposta certa dos distratores antes de embaralhar o texto das opcoes.
+// Insere a correta na posicao balanceada e atualiza a letra correspondente.

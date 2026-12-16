@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Sala } from '../salas/sala.entity';
-import { obterModoAutenticacao } from './auth.config';
+import { ConfiguracoesService } from '../configuracoes/configuracoes.service';
 import { AuthService } from './auth.service';
 import {
   PAPEIS,
@@ -29,6 +29,7 @@ export class AcessoGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly authService: AuthService,
+    private readonly configuracoes: ConfiguracoesService,
     @InjectRepository(Sala)
     private readonly salaRepository: Repository<Sala>,
   ) {}
@@ -51,7 +52,7 @@ export class AcessoGuard implements CanActivate {
       requisicao.professor = this.authService.validarToken(token);
     } else if (
       regra.tipo === 'admin' ||
-      obterModoAutenticacao() === 'obrigatorio'
+      (await this.configuracoes.modoAutenticacao()) === 'obrigatorio'
     ) {
       throw new UnauthorizedException(
         'Entre com sua conta de professor para continuar.',
